@@ -1,95 +1,92 @@
 # Changelog
 
-Documentation update (unreleased): Refresh README release/source compatibility,
-installation guidance and source-checked behavior.
+--- 5.0 ---
 
---- develop ---
-
-* bug: Open the Syslog plugin's own database connection before the Syslog panels query it, so a Syslog database that is separate from Cacti's no longer fails with "Table 'cacti.syslog' doesn't exist"; the panels now skip cleanly when that connection cannot be opened
-* dev: Raise the minimum supported Cacti version (the `compat` value in `INFO`) from 1.2.17 to 1.2.29
-* feature: Add a third-party panel registration API so other Cacti plugins can publish their own Intropage dashboard panels without shipping files into Intropage's `panellib/` directory. Plugins call `intropage_register_panel()` (plus `intropage_update_panel_registration()`, `intropage_enable_panel_registration()`, `intropage_disable_panel_registration()` and `intropage_unregister_panel()`) guarded by `function_exists()`; registrations are stored in the new `plugin_intropage_panel_registration` table (owning plugin, callback functions, declared request variables and their types, and the full panel attribute set), merged into the live panel library, and automatically pruned from every dashboard and the poller when their owning plugin is uninstalled. The API is exposed from `setup.php` so it is available to foreign `config_arrays` hooks regardless of plugin order, rejects numeric/over-length/built-in/cross-plugin panel ids, resolves the grant target from the configured admin user (never the current visitor), gates reload/detail dispatch on the `requires` plugin being enabled, seeds a fallback `$registry` category, and invalidates the panel-library cache on every mutation. The panel schema and all API calls are documented in `README.md`
-* feature: Add a Panel Library management page (Console > Intropage Panels) that lists every registered panel in a filterable table with a source-plugin dropdown and Enable/Disable bulk actions, backed by the poller keeping the registration table in sync with the `panellib/` directory on file change
-* dev: Sync the built-in `panellib/` panels into the `plugin_intropage_panel_registration` table from the poller whenever a panel file's mtime changes, so the panel library is read from the table instead of being rebuilt from disk on every request
-* dev: Prefix panel titles by their source in the UI (`Core -` for Intropage's own panels, `Plugin Name -` in title case for panels registered by other plugins)
-* issue: Fix a typo in the panel auto-unregister cleanup that deleted from the non-existent `plugin_intropage_definition` table instead of `plugin_intropage_panel_definition`, leaving a stale definition row (and raising a SQL error) when a panel's required plugin was uninstalled
-* issue#471: Do not return a phantom empty row when tailing newline-terminated log files; return no rows for empty files
-* dev: Relocate the shared dashboard card chrome to the standard `js/cards.js` + `css/cards.css` plugin asset paths (from `includes/cards/`) and move the plugin's `intropage.js` to `js/intropage.js`, so all JavaScript lives under `js/`, every plugin that adopts the card interface uses an identical file layout, and the bundle can be promoted to Cacti core unchanged
-* dev: Load the shared card chrome from Cacti core on 1.2.32+ (`include/js/cards.js` + `include/css/cards.css`) and only bundle the plugin's own copy on older cores
-* dev: Run the CI poller with the shared runner group so RRD files and structured directories pass permission verification
-* issue#466: Tolerate a small overshoot over 100% in the busiest Used Space panels so DSSTATS averaging artifacts (e.g. used reading 100.004% of total) no longer log a false "Problem with DSSTAT data" warning; only a meaningful overshoot (over 110%) now warns
-* issue: Size panel charts correctly on reload without waiting for a window resize. A panel's chart is drawn by an inline bb.generate() script that a strict Content-Security-Policy can run asynchronously, after reload_panel()'s resizeCharts() has already run; resizeCharts() was then a no-op and the chart kept its generated size until an unrelated window resize snapped it back. reload_panel() now watches the panel with a one-shot MutationObserver (and a wall-clock deadline) and resizes only that chart once it has actually rendered, and line/bar charts are sized from the server-rendered markup (configured height, container-fitted width) like pie and treemap instead of a fixed 100x150
-* security: Encode pie and treemap chart columns as JSON so device template names can no longer end the string in the inline chart script
-* security: Check the panel permission when a panel is added, reloaded or opened in the detail dialog, not only when the dashboard renders
-* security: Accept dashboard actions that change data (add, remove, resize, settings, sharing, login option) only as POST so they carry Cacti's CSRF token; the favorite-graph button and the panel tools now post
-* issue: Fix the poller stopping with a TypeError, and Cacti disabling the plugin, when a system panel definition has no data row yet; poller rows without an owner now run as user 0
-* issue: Fix the upgrade from 3.0.0 or older failing on PHP 8 while converting per-panel permissions
-* issue: Fix deleting a user group leaving its Intropage permission row behind
-* issue: Keep a dashboard's shared flag when dashboards are renamed in the settings form
-* issue: Apply the Intropage Viewer realm check on online remote pollers as well as on the main poller
-* issue: Delete a user's own panel data row when the panel is withdrawn from them
-* issue: Restore the hide_disabled user setting when the device lookup fails
-* issue: Join threshold event permissions for the viewing user only, so events are no longer repeated once per user holding a permission
-* issue: Look up the panel row before building the details view, so an unknown panel id no longer logs a warning or creates a row
-* dev: Add end-to-end tests that log in to a running Cacti and drive intropage.php, the poller, the graph_buttons hook and the upgrade, and run them in CI against the installed Cacti served by PHP's built-in server
-* dev: Add tests/bin/e2e-coverage-report.php, which lists the tests that execute each changed line from the end-to-end Xdebug dumps and the unit XML coverage
-* issue: Query NTP servers over IPv6 as well as IPv4: an IPv6 address (also in brackets) is used as it is, a name is resolved to its first AAAA and A address and both are tried; the check no longer needs the PHP sockets extension
-* issue: Fix the first favourite graph of a user without panels not being stored (the priority came out as NULL)
-* issue: `intropage_add_panel()` and `intropage_remove_panel()` could not work against the current schema; they now log a deprecation warning and return false. Register panels with a register_<name>() function in a panellib file
-* issue: Stop the poller running panel code, and Cacti logging an authentication error each cycle, for panel rows of users that no longer exist; the rows and their dashboard links are deleted in bounded steps
-* issue#461: Brighten Paper Plane failed-device row markers on dark panel cells
-* issue#459: Give Sunrise panel headings readable inherited text on dark backgrounds
-* issue#457: Contrast Raspberry details dots against a neutral badge and darken amber and grey row markers
-* issue#455: Darken Paw amber and grey row markers for contrast on light table rows
-* issue#453: Contrast Modern details dots against a neutral badge and darken amber and grey row markers
-* issue#451: Improve Midwinter panel text and palette-specific indicators while preserving alert colors in details dialogs
-* issue#449: Contrast Hollyberry details dots against a neutral badge and darken amber and grey row markers
-* issue#447: Improve Deepness green and red row marker contrast on dark surfaces
-* issue#444: Brighten Dark theme red row markers while preserving panel header colors
-* issue#442: Keep Carrot theme status indicators legible on coral details titlebars and light table rows
-* issue#440: Give Cacti theme severity indicators contrasting colors for dark details titlebars and light table rows
-* issue: Fix the dashboard page not scrolling with the mouse wheel over chart panels: charts were sized from the whole card (header included) and overflowed the card body, turning it into a nested scroller that captured the wheel; charts now keep their server-sized height (which also stops pie/treemap charts growing on every window resize) and card bodies no longer scroll vertically
-* issue: Keep long Panel Details content inside the dialog and scrollable, instead of spilling under the Close button pane, on themes (e.g. deepness) that force `.ui-dialog-content` to `overflow: visible`; the dialog height is also capped to the viewport
-* issue: Render dashboard panels with a shared, self-contained card chrome (bundled `css/cards.css` + `js/cards.js`, no cross-plugin dependency): a left-hand drag handle and unified per-card tools (grow/shrink height, maximize, reload, remove), replacing jQuery UI Sortable with a keyboard-accessible drag; growing/shrinking a panel now resizes it immediately before the persist+reload round-trip
-* issue: Show the panel "Reload Panel" glyph as a refresh icon (fa-sync-alt) that spins while the panel reloads, instead of the retweet glyph
-* issue: Tune the panel titlebar severity palette per theme so green (good), orange (warning) and red (bad) read as those colors but with theme-appropriate tone and legible text on every theme (replaces the garish/olive green, pure `yellow` and black-on-mid-green text that were copied across all themes); deepness already had this treatment and is unchanged
-* issue: Keep the toolbar `Actions`/`Timespan`/`Panels` select2 menus on-screen by shifting the open dropdown left when it would overflow the right edge of the viewport (select2 only flips vertically, and Cacti core's `dropdownAutoWidth` widens the dropdown past the narrow control)
-* issue: Align the panel titlebar height with Cacti's `html_start_box` per theme and vertically center the panel action icons within the titlebar
-* issue: Add intropage stylesheets for the remaining Cacti themes (cacti, carrot, hollyberry, raspberry) and align the panel titlebar severity colors (green good, red bad, grey unknown) with each parent theme's device-status palette
-* issue: Give each theme a self-contained severity palette (warning now follows `deviceRecovering`, red deepened for legible contrast) with a light-theme fallback kept in common.css
-* issue: Repaint the intropage billboard.js panel charts onto the Deepness theme palette so axis, grid, legend and tooltip elements are legible on the dark theme
-* issue: Fix a fatal `Cannot redeclare intropage_get_allowed_devices()` that disabled the plugin on installs upgraded from the old `include/` layout; `intropage_config_arrays()` now repoints any stale `plugin_hooks` row and removes the leftover `include/` directory on the earliest per-page hook, before a stale hook can load a second copy of the library
-* issue: Load Thold's relocated function library from `includes/functions.php` (with a legacy `thold_functions.php` fallback) and skip the threshold poller when Thold's API is unavailable, so intropage no longer fatals after Thold moved its functions out of the plugin root
-* dev: Rename the plugin's stylesheet directory from `themes/` to `css/`; the old directory is tombstoned in `manifest.json` and removed on upgrade
-* dev: Move the plugin's library directory from `include/` to `includes/` and re-register the affected hooks on upgrade (a `plugin_hooks` file repoint in `intropage_upgrade_database()`) so existing installations load them from the new path
-* dev: Measure CI coverage with xdebug instead of pcov so the plugin's own sources are instrumented (pcov auto-scopes to the Composer root and skipped cacti/plugins/, leaving the patch-coverage gate with nothing to measure)
-* dev: Enforce patch coverage of changed lines in CI and remove the inert COMPOSER_ROOT_VERSION env from the Pest step
-* dev: Pin the CI database image and shared test dependencies, disable persisted checkout credentials, and limit workflow permissions and runtime
-* issue: Rename `tests/Security/Php81FunctionGuardTest.php` to `tests/Security/PhpCompatibilityTest.php` to match the naming convention used across the Cacti plugin fleet; the test content (guarding post-8.0 function usage for this plugin's PHP 8.0 floor) is unchanged
-* security: Add a version-safe CSP nonce (`plugin_intropage_csp_nonce()`) to every inline `<script>` tag so pages stay compatible with Cacti's Content-Security-Policy nonce enforcement, while falling back cleanly on older Cacti releases that lack the `CactiSecureHeaders` class
-* security: Escape panel output (device, data-source, service-check, webseer, maint, host-description and admin-alert values, and the shared-dashboard name) that was rendered without html_escape
-* issue: Fix correctness bugs in the extrem, alert, top5, thold and syslog panels and the settings action handler
-* quality: Bring every PHP file to PHPStan level 8 with zero errors and add native parameter/return type declarations, fixing several latent bugs uncovered in the process (a fatal maintenance-panel render that called a two-argument function with none, undefined column counters that misaligned the 48-hour extremes table, a misplaced parenthesis in the per-user/group save button, un-narrowed database-row accesses, and a log-size threshold that only detected 2GB overflow on 32-bit builds)
-
-* issue#318: Fix NTP time does not function in Windows environment
+* security#383: Escape panel output (device, data-source, service-check, webseer, maint, host-description and admin-alert values, and the shared-dashboard name) that was rendered without html_escape
+* security#397: Add a version-safe CSP nonce (`plugin_intropage_csp_nonce()`) to every inline `<script>` tag so pages stay compatible with Cacti's Content-Security-Policy nonce enforcement, while falling back cleanly on older Cacti releases that lack the `CactiSecureHeaders` class
+* security#432: Encode pie and treemap chart columns as JSON so device template names can no longer end the string in the inline chart script
+* security#432: Check the panel permission when a panel is added, reloaded or opened in the detail dialog, not only when the dashboard renders
+* security#432: Accept dashboard actions that change data (add, remove, resize, settings, sharing, login option) only as POST so they carry Cacti's CSRF token; the favorite-graph button and the panel tools now post
 * issue#316: Fix php error when db check skip huge db
+* issue#318: Fix NTP time does not function in Windows environment
 * issue#327: Move Timespan from action menu
 * issue#330: Fix cannot add favourite graph to dashboard
 * issue#344: Fix navigation
+* issue#353: Add CI workflow and Custom Agents
+* issue#358: Fix servcheck plugin panel
 * issue#369: Fix invalid paths in plugin_hooks
+* issue#383: Fix correctness bugs in the extrem, alert, top5, thold and syslog panels and the settings action handler
+* issue#399: Rename `tests/Security/Php81FunctionGuardTest.php` to `tests/Security/PhpCompatibilityTest.php` to match the naming convention used across the Cacti plugin fleet; the test content (guarding post-8.0 function usage for this plugin's PHP 8.0 floor) is unchanged
+* issue#400: Bring every PHP file to PHPStan level 8 with zero errors and add native parameter/return type declarations, fixing several latent bugs uncovered in the process (a fatal maintenance-panel render that called a two-argument function with none, undefined column counters that misaligned the 48-hour extremes table, a misplaced parenthesis in the per-user/group save button, un-narrowed database-row accesses, and a log-size threshold that only detected 2GB overflow on 32-bit builds)
+* issue#403: Enforce patch coverage of changed lines in CI and remove the inert COMPOSER_ROOT_VERSION env from the Pest step
+* issue#404: Measure CI coverage with xdebug instead of pcov so the plugin's own sources are instrumented (pcov auto-scopes to the Composer root and skipped cacti/plugins/, leaving the patch-coverage gate with nothing to measure)
+* issue#407: Rename the plugin's stylesheet directory from `themes/` to `css/`; the old directory is tombstoned in `manifest.json` and removed on upgrade
+* issue#407: Move the plugin's library directory from `include/` to `includes/` and re-register the affected hooks on upgrade (a `plugin_hooks` file repoint in `intropage_upgrade_database()`) so existing installations load them from the new path
+* issue#409: Load Thold's relocated function library from `includes/functions.php` (with a legacy `thold_functions.php` fallback) and skip the threshold poller when Thold's API is unavailable, so intropage no longer fatals after Thold moved its functions out of the plugin root
+* issue#415: Fix a fatal `Cannot redeclare intropage_get_allowed_devices()` that disabled the plugin on installs upgraded from the old `include/` layout; `intropage_config_arrays()` now repoints any stale `plugin_hooks` row and removes the leftover `include/` directory on the earliest per-page hook, before a stale hook can load a second copy of the library
+* issue#419: Align the panel titlebar height with Cacti's `html_start_box` per theme and vertically center the panel action icons within the titlebar
+* issue#419: Add intropage stylesheets for the remaining Cacti themes (cacti, carrot, hollyberry, raspberry) and align the panel titlebar severity colors (green good, red bad, grey unknown) with each parent theme's device-status palette
+* issue#419: Give each theme a self-contained severity palette (warning now follows `deviceRecovering`, red deepened for legible contrast) with a light-theme fallback kept in common.css
+* issue#419: Repaint the intropage billboard.js panel charts onto the Deepness theme palette so axis, grid, legend and tooltip elements are legible on the dark theme
+* issue#420: Keep the toolbar `Actions`/`Timespan`/`Panels` select2 menus on-screen by shifting the open dropdown left when it would overflow the right edge of the viewport (select2 only flips vertically, and Cacti core's `dropdownAutoWidth` widens the dropdown past the narrow control)
+* issue#421: Tune the panel titlebar severity palette per theme so green (good), orange (warning) and red (bad) read as those colors but with theme-appropriate tone and legible text on every theme (replaces the garish/olive green, pure `yellow` and black-on-mid-green text that were copied across all themes); deepness already had this treatment and is unchanged
+* issue#422: Show the panel "Reload Panel" glyph as a refresh icon (fa-sync-alt) that spins while the panel reloads, instead of the retweet glyph
+* issue#423: Render dashboard panels with a shared, self-contained card chrome (bundled `css/cards.css` + `js/cards.js`, no cross-plugin dependency): a left-hand drag handle and unified per-card tools (grow/shrink height, maximize, reload, remove), replacing jQuery UI Sortable with a keyboard-accessible drag; growing/shrinking a panel now resizes it immediately before the persist+reload round-trip
+* issue#424: Pin the CI database image and shared test dependencies, disable persisted checkout credentials, and limit workflow permissions and runtime
+* issue#429: Fix the dashboard page not scrolling with the mouse wheel over chart panels: charts were sized from the whole card (header included) and overflowed the card body, turning it into a nested scroller that captured the wheel; charts now keep their server-sized height (which also stops pie/treemap charts growing on every window resize) and card bodies no longer scroll vertically
+* issue#429: Keep long Panel Details content inside the dialog and scrollable, instead of spilling under the Close button pane, on themes (e.g. deepness) that force `.ui-dialog-content` to `overflow: visible`; the dialog height is also capped to the viewport
+* issue#432: Fix the poller stopping with a TypeError, and Cacti disabling the plugin, when a system panel definition has no data row yet; poller rows without an owner now run as user 0
+* issue#432: Fix the upgrade from 3.0.0 or older failing on PHP 8 while converting per-panel permissions
+* issue#432: Fix deleting a user group leaving its Intropage permission row behind
+* issue#432: Keep a dashboard's shared flag when dashboards are renamed in the settings form
+* issue#432: Apply the Intropage Viewer realm check on online remote pollers as well as on the main poller
+* issue#432: Delete a user's own panel data row when the panel is withdrawn from them
+* issue#432: Restore the hide_disabled user setting when the device lookup fails
+* issue#432: Join threshold event permissions for the viewing user only, so events are no longer repeated once per user holding a permission
+* issue#432: Look up the panel row before building the details view, so an unknown panel id no longer logs a warning or creates a row
+* issue#432: Add end-to-end tests that log in to a running Cacti and drive intropage.php, the poller, the graph_buttons hook and the upgrade, and run them in CI against the installed Cacti served by PHP's built-in server
+* issue#432: Add tests/bin/e2e-coverage-report.php, which lists the tests that execute each changed line from the end-to-end Xdebug dumps and the unit XML coverage
+* issue#432: Query NTP servers over IPv6 as well as IPv4: an IPv6 address (also in brackets) is used as it is, a name is resolved to its first AAAA and A address and both are tried; the check no longer needs the PHP sockets extension
+* issue#432: Fix the first favourite graph of a user without panels not being stored (the priority came out as NULL)
+* issue#432: `intropage_add_panel()` and `intropage_remove_panel()` could not work against the current schema; they now log a deprecation warning and return false. Register panels with a register_<name>() function in a panellib file
+* issue#432: Stop the poller running panel code, and Cacti logging an authentication error each cycle, for panel rows of users that no longer exist; the rows and their dashboard links are deleted in bounded steps
+* issue#440: Give Cacti theme severity indicators contrasting colors for dark details titlebars and light table rows
+* issue#442: Keep Carrot theme status indicators legible on coral details titlebars and light table rows
+* issue#444: Brighten Dark theme red row markers while preserving panel header colors
+* issue#447: Improve Deepness green and red row marker contrast on dark surfaces
+* issue#449: Contrast Hollyberry details dots against a neutral badge and darken amber and grey row markers
+* issue#451: Improve Midwinter panel text and palette-specific indicators while preserving alert colors in details dialogs
+* issue#453: Contrast Modern details dots against a neutral badge and darken amber and grey row markers
+* issue#455: Darken Paw amber and grey row markers for contrast on light table rows
+* issue#457: Contrast Raspberry details dots against a neutral badge and darken amber and grey row markers
+* issue#459: Give Sunrise panel headings readable inherited text on dark backgrounds
+* issue#461: Brighten Paper Plane failed-device row markers on dark panel cells
+* issue#465: Size panel charts correctly on reload without waiting for a window resize. A panel's chart is drawn by an inline bb.generate() script that a strict Content-Security-Policy can run asynchronously, after reload_panel()'s resizeCharts() has already run; resizeCharts() was then a no-op and the chart kept its generated size until an unrelated window resize snapped it back. reload_panel() now watches the panel with a one-shot MutationObserver (and a wall-clock deadline) and resizes only that chart once it has actually rendered, and line/bar charts are sized from the server-rendered markup (configured height, container-fitted width) like pie and treemap instead of a fixed 100x150
+* issue#466: Tolerate a small overshoot over 100% in the busiest Used Space panels so DSSTATS averaging artifacts (e.g. used reading 100.004% of total) no longer log a false "Problem with DSSTAT data" warning; only a meaningful overshoot (over 110%) now warns
+* issue#468: Raise the minimum supported Cacti version (the `compat` value in `INFO`) from 1.2.17 to 1.2.29
+* issue#468: Sync the built-in `panellib/` panels into the `plugin_intropage_panel_registration` table from the poller whenever a panel file's mtime changes, so the panel library is read from the table instead of being rebuilt from disk on every request
+* issue#468: Prefix panel titles by their source in the UI (`Core -` for Intropage's own panels, `Plugin Name -` in title case for panels registered by other plugins)
+* issue#468: Fix a typo in the panel auto-unregister cleanup that deleted from the non-existent `plugin_intropage_definition` table instead of `plugin_intropage_panel_definition`, leaving a stale definition row (and raising a SQL error) when a panel's required plugin was uninstalled
+* issue#469: Run the CI poller with the shared runner group so RRD files and structured directories pass permission verification
+* issue#471: Do not return a phantom empty row when tailing newline-terminated log files; return no rows for empty files
+* issue#473: Relocate the shared dashboard card chrome to the standard `js/cards.js` + `css/cards.css` plugin asset paths (from `includes/cards/`) and move the plugin's `intropage.js` to `js/intropage.js`, so all JavaScript lives under `js/`, every plugin that adopts the card interface uses an identical file layout, and the bundle can be promoted to Cacti core unchanged
+* issue#473: Load the shared card chrome from Cacti core on 1.2.32+ (`include/js/cards.js` + `include/css/cards.css`) and only bundle the plugin's own copy on older cores
+* issue#474: Open the Syslog plugin's own database connection before the Syslog panels query it, so a Syslog database that is separate from Cacti's no longer fails with "Table 'cacti.syslog' doesn't exist"; the panels now skip cleanly when that connection cannot be opened
+* issue#479: Refresh README release/source compatibility, installation guidance and source-checked behavior
 * issue: Fix support for Cacti 1.3+
 * issue: Intropage was not remembering the users desired panel order
 * issue: When 'Important First' is set, do a full refresh
 * issue: Trend Charts should always be recalculated
 * issue: Bulk Walk warning should only be for SNMP devices with Data Queries
-* feature: Add 24h averages for CPU and poller stats panel
-* feature: Add Boost graphs panels - memory usage, pending records
-* feature: Add Syslog graphs panels - levels, number of messages 
+* feature#325: Add Boost graphs panels - memory usage, pending records
+* feature#326: Add Syslog graphs panels - levels, number of messages
 * feature#331: Add variable panel height
 * feature#335: Add CPU cores/processes information
-* feature#341: Add info about disabled notify admin 
+* feature#341: Add info about disabled notify admin
 * feature#350: Add poller host errors (Cacti 1.3+)
-* Add CI workflow and Custom Agents
-* issue: Fix servcheck plugin panel 
+* feature#468: Add a third-party panel registration API so other Cacti plugins can publish their own Intropage dashboard panels without shipping files into Intropage's `panellib/` directory. Plugins call `intropage_register_panel()` (plus `intropage_update_panel_registration()`, `intropage_enable_panel_registration()`, `intropage_disable_panel_registration()` and `intropage_unregister_panel()`) guarded by `function_exists()`; registrations are stored in the new `plugin_intropage_panel_registration` table (owning plugin, callback functions, declared request variables and their types, and the full panel attribute set), merged into the live panel library, and automatically pruned from every dashboard and the poller when their owning plugin is uninstalled. The API is exposed from `setup.php` so it is available to foreign `config_arrays` hooks regardless of plugin order, rejects numeric/over-length/built-in/cross-plugin panel ids, resolves the grant target from the configured admin user (never the current visitor), gates reload/detail dispatch on the `requires` plugin being enabled, seeds a fallback `$registry` category, and invalidates the panel-library cache on every mutation. The panel schema and all API calls are documented in `README.md`
+* feature#468: Add a Panel Library management page (Console > Intropage Panels) that lists every registered panel in a filterable table with a source-plugin dropdown and Enable/Disable bulk actions, backed by the poller keeping the registration table in sync with the `panellib/` directory on file change
+* feature: Add 24h averages for CPU and poller stats panel
 
 --- 4.0.4 ---
 
