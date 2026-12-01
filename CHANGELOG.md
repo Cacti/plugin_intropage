@@ -1,5 +1,9 @@
 # Changelog
 
+--- develop ---
+
+* dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row, and bind the add-card control once so a re-initialised grid receives added cards
+
 --- 5.0 ---
 
 * security#383: Escape panel output (device, data-source, service-check, webseer, maint, host-description and admin-alert values, and the shared-dashboard name) that was rendered without html_escape
