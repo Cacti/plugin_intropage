@@ -373,21 +373,25 @@ function initPage() {
 					__csrf_magic: csrfMagicToken
 				};
 
-				$.post(url, resize)
-					.done(function() {
-						reload_panel(panel_id, true, false);
-					})
-					.fail(function(data) {
-						// Roll back the optimistic resize, unless an overlapping resize already moved it on.
-						var $card = $(card);
-						if ($card.hasClass(change.to)) {
-							$card.removeClass(change.to).addClass(change.from);
-							$card.attr('data-height', change.from.split('_')[1]);
-							resizeGraphsPanel();
-							resizeCharts();
-						}
-						getPresentHTTPErrorOrRedirect(data, url);
-					});
+				// Return the request and its follow-up reload so the Card API holds a
+				// refresh of this panel until the resize has fully landed.
+				var request = $.post(url, resize);
+
+				request.fail(function(data) {
+					// Roll back the optimistic resize, unless an overlapping resize already moved it on.
+					var $card = $(card);
+					if ($card.hasClass(change.to)) {
+						$card.removeClass(change.to).addClass(change.from);
+						$card.attr('data-height', change.from.split('_')[1]);
+						resizeGraphsPanel();
+						resizeCharts();
+					}
+					getPresentHTTPErrorOrRedirect(data, url);
+				});
+
+				return request.then(function() {
+					return reload_panel(panel_id, true, false);
+				});
 			},
 
 			maximize: function(id) {
@@ -641,7 +645,7 @@ function reload_panel(panel_id, forced_update, refresh) {
 
 	var url = urlPath+'plugins/intropage/intropage.php?action=reload&force='+forced_update+'&panel_id='+panel_id;
 
-	$.get(url)
+	return $.get(url)
 	.done(function(data) {
 		checkForRedirects(data, url);
 
