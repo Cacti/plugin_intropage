@@ -3,7 +3,6 @@
 1:50m admin-0 countries.
 
 usage: build_countries.py <ne_50m_admin_0_countries.geojson> <out dir> <tolerance>
-Both paths must lie inside the working directory.
 The input is geojson/ne_50m_admin_0_countries.geojson of
 https://github.com/nvkelso/natural-earth-vector; images/ was built with 0.02.
 Coordinates are degrees: x = longitude, y = -latitude, rounded to 2 decimals.
@@ -11,18 +10,10 @@ Coordinates are degrees: x = longitude, y = -latitude, rounded to 2 decimals.
 import json, math, os, sys
 
 tol = float(sys.argv[3])
-# Both paths must resolve inside the working directory and exist; the output
-# file names below are fixed, never taken from the input.
-base = os.path.realpath(os.getcwd())
-
-def inside(path):
-    path = os.path.realpath(path)
-    if os.path.commonpath([base, path]) != base:
-        sys.exit('path must be inside the working directory: ' + path)
-    return path
-
-src = inside(sys.argv[1])
-outdir = inside(sys.argv[2])
+# Resolve the command-line paths and require an existing input file and output
+# directory; the output file names below are fixed, never taken from the input.
+src = os.path.realpath(sys.argv[1])
+outdir = os.path.realpath(sys.argv[2])
 if not os.path.isfile(src) or not os.path.isdir(outdir):
     sys.exit('usage: build_countries.py <geojson file> <existing out dir> <tolerance>')
 
