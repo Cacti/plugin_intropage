@@ -518,7 +518,9 @@ function command_latency($panel, $user_id, $timespan = 0): void {
  *                                   a Thold setting had to fall back.
  */
 function command_incident_source(): array {
-	$setting = read_config_option('intropage_command_incident_source');
+	// Forced read: a web request otherwise serves the value cached in the session,
+	// which stays stale for other users after an administrator changes the setting.
+	$setting = read_config_option('intropage_command_incident_source', true);
 	$thold   = api_plugin_is_enabled('thold')
 		&& function_exists('intropage_load_thold_functions')
 		&& intropage_load_thold_functions()
