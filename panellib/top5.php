@@ -243,7 +243,8 @@ function top5_availability($panel, $user_id): void {
 
 		if (cacti_sizeof($sql_worst_host)) {
 			$color          = read_config_option('intropage_alert_worst_availability');
-			[$red, $yellow] = explode('/', $color);
+			// stored as yellow/red, unlike the red/yellow ping and polling levels
+			[$yellow, $red] = explode('/', $color);
 
 			$panel['data'] = '<table class="cactiTable">' .
 				'<tr class="tableHeader">' .
@@ -574,7 +575,8 @@ function top5_availability_detail(): array {
 
 	if (cacti_sizeof($sql_worst_host)) {
 		$color          = read_config_option('intropage_alert_worst_availability');
-		[$red, $yellow] = explode('/', $color);
+		// stored as yellow/red, unlike the red/yellow ping and polling levels
+		[$yellow, $red] = explode('/', $color);
 
 		$panel['detail'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
