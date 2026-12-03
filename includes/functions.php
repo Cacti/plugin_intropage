@@ -211,29 +211,11 @@ function intropage_action_add_panel(): void {
 			return;
 		}
 	} else {
-		$panel_id = get_nfilter_request_var('intropage_addpanel');
+		$addpanel = intropage_create_panel_data((string) get_nfilter_request_var('intropage_addpanel'));
 
-		$panel = db_fetch_row_prepared('SELECT *
-			FROM plugin_intropage_panel_definition
-			WHERE panel_id = ?',
-			[$panel_id]);
-
-		if (!is_array($panel) || !is_panel_allowed($panel_id)) {
+		if ($addpanel === 0) {
 			return;
 		}
-
-		$save = [];
-
-		$save['id']               = 0;
-		$save['panel_id']         = $panel_id;
-		$save['user_id']          = ($panel['level'] == PANEL_SYSTEM ? 0 : $_SESSION['sess_user_id']);
-		$save['last_update']      = '0000-00-00';
-		$save['data']             = '';
-		$save['priority']         = $panel['priority'];
-		$save['alarm']            = $panel['alarm'];
-		$save['refresh_interval'] = $panel['refresh'];
-
-		$addpanel = sql_save($save, 'plugin_intropage_panel_data');
 	}
 
 	if ($addpanel != '' && $dashboard_id > 0) {
@@ -244,6 +226,117 @@ function intropage_action_add_panel(): void {
 
 		// Refresh the data if allowed
 	}
+}
+
+/**
+ * Writes definition rows for library panels that have none, such as panels
+ * added by a plugin update that kept its version number. Existing definitions
+ * are left alone, so an administrator's library refresh stays the way to
+ * re-sync changed panels.
+ *
+ * @param array $panels The panel library, keyed by panel id.
+ *
+ * @return int The number of panels registered.
+ */
+function intropage_register_new_panels(array $panels): int {
+	$known = array_column((array) db_fetch_assoc('SELECT panel_id FROM plugin_intropage_panel_definition'), 'panel_id', 'panel_id');
+	$new   = array_diff_key($panels, $known);
+
+	if (cacti_sizeof($new)) {
+		update_registered_panels($new);
+	}
+
+	return cacti_sizeof($new);
+}
+
+/**
+ * Creates the data row of a library panel for the session user, after checking
+ * that the panel is defined and the user may see it.
+ *
+ * @param string $panel_id The library panel id, such as 'top5_ping'.
+ *
+ * @return int The new plugin_intropage_panel_data id, or 0 when the panel is
+ *             unknown or not allowed.
+ */
+function intropage_create_panel_data(string $panel_id): int {
+	$panel = db_fetch_row_prepared('SELECT *
+		FROM plugin_intropage_panel_definition
+		WHERE panel_id = ?',
+		[$panel_id]);
+
+	if (!is_array($panel) || !cacti_sizeof($panel) || !is_panel_allowed($panel_id)) {
+		return 0;
+	}
+
+	$save = [];
+
+	$save['id']               = 0;
+	$save['panel_id']         = $panel_id;
+	$save['user_id']          = ($panel['level'] == PANEL_SYSTEM ? 0 : $_SESSION['sess_user_id']);
+	$save['last_update']      = '0000-00-00';
+	$save['data']             = '';
+	$save['priority']         = $panel['priority'];
+	$save['alarm']            = $panel['alarm'];
+	$save['refresh_interval'] = $panel['refresh'];
+
+	return (int) sql_save($save, 'plugin_intropage_panel_data');
+}
+
+/**
+ * Adds a dashboard named Network Command holding the Network Command panels
+ * the session user may see, in preset order.
+ *
+ * @return int The new dashboard id, or 0 when the user already has the maximum
+ *             of nine dashboards.
+ */
+function intropage_add_command_dashboard(): int {
+	$user_id = (int) $_SESSION['sess_user_id'];
+
+	$count = (int) db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?',
+		[$user_id]);
+
+	if ($count >= 9) {
+		return 0;
+	}
+
+	$dashboard_id = (int) db_fetch_cell_prepared('SELECT IFNULL(MAX(dashboard_id), 0) + 1
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?',
+		[$user_id]);
+
+	db_execute_prepared('INSERT INTO plugin_intropage_dashboard
+		(user_id, dashboard_id, name)
+		VALUES (?, ?, ?)',
+		[$user_id, $dashboard_id, __('Network Command', 'intropage')]);
+
+	$panels   = function_exists('command_preset_panels') ? command_preset_panels() : [];
+	$priority = count($panels);
+
+	// The dashboard lists panels by descending priority.
+	foreach ($panels as $panel_id) {
+		$data_id = intropage_create_panel_data($panel_id);
+
+		if ($data_id > 0) {
+			db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
+				(panel_id, user_id, dashboard_id, priority)
+				VALUES (?, ?, ?, ?)',
+				[$data_id, $user_id, $dashboard_id, $priority]);
+
+			// Fill the panel now rather than leave it empty until the next poll.
+			$qpanel = get_panel($data_id, $user_id);
+			$update = $qpanel['definition']['update_func'] ?? '';
+
+			if ($update != '' && function_exists($update)) {
+				$update($qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
+			}
+		}
+
+		$priority--;
+	}
+
+	return $dashboard_id;
 }
 
 /**
@@ -498,6 +591,25 @@ function intropage_actions(): void {
 
 				exit;
 			}
+
+			break;
+		case 'addcommand':
+			intropage_register_new_panels(initialize_panel_library());
+
+			$command_dashboard = intropage_add_command_dashboard();
+
+			// The redirect ends the request; IntropageHttpTest covers it against a live Cacti.
+			// @codeCoverageIgnoreStart
+			if ($command_dashboard > 0) {
+				$_SESSION['dashboard_id'] = $command_dashboard;
+
+				raise_message('dashboard_added', __('Dashboard has been added', 'intropage'), MESSAGE_LEVEL_INFO);
+
+				header('Location: ' . html_escape("$redirectPage?header=false"));
+
+				exit;
+			}
+			// @codeCoverageIgnoreEnd
 
 			break;
 		case 'favgraph':

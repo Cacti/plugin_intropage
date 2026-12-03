@@ -159,7 +159,7 @@ if (!function_exists('db_index_exists')) {
 }
 if (!function_exists('db_column_exists')) {
 	function db_column_exists($t, $c) {
-		return false;
+		return !empty($GLOBALS['__test_columns']["$t.$c"]);
 	}
 }
 if (!function_exists('api_plugin_db_add_column')) {
@@ -242,8 +242,18 @@ if (!function_exists('html_escape')) {
 		return htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 }
+/*
+ * Like Cacti's __(): the last argument is the text domain and any arguments
+ * between the text and the domain are sprintf() values.
+ */
 if (!function_exists('__')) {
 	function __($t, $d = '') {
+		$args = func_get_args();
+
+		if (count($args) > 2) {
+			return vsprintf($t, array_slice($args, 1, -1));
+		}
+
 		return $t;
 	}
 }
@@ -369,7 +379,8 @@ if (!function_exists('sql_save')) {
 	function sql_save($a, $t, $k = 'id') {
 		$GLOBALS['__test_saves'][] = array('table' => $t, 'row' => $a);
 
-		return isset($a['id']) ? $a['id'] : 1;
+		// like Cacti, a new row (id 0) returns its insert id
+		return !empty($a['id']) ? $a['id'] : ($GLOBALS['__test_insert_id'] ?? 1);
 	}
 }
 
@@ -390,6 +401,38 @@ if (!defined('POLLER_VERBOSITY_NONE')) {
 }
 if (!defined('MESSAGE_LEVEL_ERROR')) {
 	define('MESSAGE_LEVEL_ERROR', 1);
+}
+
+if (!function_exists('number_format_i18n')) {
+	function number_format_i18n(mixed $number, int $decimals = 0): string {
+		return number_format((float) $number, max(0, (int) $decimals), '.', ',');
+	}
+}
+
+/*
+ * Plugin hooks: tests set $GLOBALS['__test_hooks'][<name>] to a callable that
+ * receives and returns the hook data. Without one the data passes through.
+ */
+if (!function_exists('api_plugin_hook_function')) {
+	function api_plugin_hook_function(string $name, mixed $data = ''): mixed {
+		$hook = $GLOBALS['__test_hooks'][$name] ?? null;
+
+		return is_callable($hook) ? $hook($data) : $data;
+	}
+}
+
+if (!function_exists('get_colored_device_status')) {
+	function get_colored_device_status(mixed $disabled, mixed $status, int $thold_failure_count = -1, int $status_event_count = -1): string {
+		// the markup core returns, so the browser fixture shows the real labels
+		if ($disabled) {
+			return "<span class='deviceStatus deviceDisabled'>Disabled</span>";
+		}
+
+		$labels = [1 => ['deviceDown', 'Down'], 2 => ['deviceRecovering', 'Recovering'], 3 => ['deviceUp', 'Up'], 4 => ['deviceError', 'Error']];
+		[$class, $label] = $labels[(int) $status] ?? ['deviceUnknown', 'Unknown'];
+
+		return "<span class='deviceStatus $class'>$label</span>";
+	}
 }
 
 if (!function_exists('plugin_test_read_source')) {

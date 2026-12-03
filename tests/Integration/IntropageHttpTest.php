@@ -484,6 +484,8 @@ afterAll(function () {
 	intropage_e2e_exec("DELETE FROM host_template WHERE name LIKE 'e2e-%'");
 	intropage_e2e_exec('DELETE FROM host_template WHERE name = ?', [str_repeat("\u{20ac}", 8)]);
 	intropage_e2e_exec("DELETE FROM user_auth_group WHERE name LIKE 'e2e-%'");
+	intropage_e2e_exec("DELETE FROM sites WHERE name LIKE 'e2e-%'");
+	intropage_e2e_exec("DELETE FROM settings WHERE name = 'intropage_command_incident_source'");
 	intropage_e2e_exec('DELETE FROM plugin_intropage_panel_data WHERE user_id > 0 AND user_id NOT IN (SELECT id FROM user_auth)');
 });
 
@@ -1537,4 +1539,108 @@ describe('upgrade', function () {
 		expect(implode("\n", $output))->toContain('refusing to run');
 	});
 
+});
+
+/* ------------------------------------------------------------------ */
+/* Network Command panels                                              */
+/* ------------------------------------------------------------------ */
+
+describe('network command', function () {
+	beforeEach(function () {
+		intropage_e2e_set_permissions('e2e_viewer', ['command_availability', 'command_latency', 'command_incidents', 'command_endpoints', 'command_site_map', 'command_degraded']);
+		intropage_e2e_exec("DELETE FROM settings WHERE name = 'intropage_command_incident_source'");
+	});
+
+	it('adds the Network Command dashboard with filled panels for a POST only', function () {
+		$client = intropage_e2e_client('e2e_viewer');
+		$user   = intropage_e2e_user_id('e2e_viewer');
+
+		$client->get('header=false&intropage_action=addcommand_1');
+
+		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard WHERE user_id = ?', [$user]))->toBe(1);
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'addcommand_1', 'header' => 'false']);
+
+		expect(intropage_e2e_cell('SELECT name FROM plugin_intropage_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe('Network Command');
+
+		$panels = intropage_e2e_rows('SELECT pd.panel_id, pd.data
+			FROM plugin_intropage_panel_dashboard AS d
+			INNER JOIN plugin_intropage_panel_data AS pd ON pd.id = d.panel_id
+			WHERE d.user_id = ? AND d.dashboard_id = 2
+			ORDER BY d.priority DESC', [$user]);
+
+		// the collector panel is a system panel this user was not granted
+		expect(array_column($panels, 'panel_id'))->toBe(['command_availability', 'command_latency', 'command_incidents', 'command_site_map', 'command_degraded', 'command_endpoints']);
+
+		foreach ($panels as $panel) {
+			expect($panel['data'])->not->toBe('', $panel['panel_id']);
+		}
+
+		// the dashboard page holds panel shells; each panel is fetched by reload
+		$kpi = intropage_e2e_panel_row('command_availability', $user);
+		$map = intropage_e2e_panel_row('command_site_map', $user);
+
+		expect($client->get("action=reload&header=false&panel_id=$kpi")['body'])->toContain('cmdKpi')
+			->and($client->get("action=reload&header=false&panel_id=$map")['body'])->toContain('Site Map');
+	});
+
+	it('records the command trends when the poller runs', function () {
+		$user = intropage_e2e_user_id('e2e_viewer');
+
+		intropage_e2e_exec("DELETE FROM plugin_intropage_trends WHERE name IN ('cmd_avail', 'cmd_latency') AND user_id = ?", [$user]);
+		// with no monitored device there is no sample to record
+		intropage_e2e_exec('INSERT INTO host (description, hostname, status, availability_method, availability, cur_time, avg_time) VALUES (?, ?, 3, 2, 99.5, 4.5, 4)', ['e2e-trend-host', 'e2e-trend-host.invalid']);
+		intropage_e2e_seed_panel('e2e_viewer', 'command_latency');
+		intropage_e2e_exec('UPDATE plugin_intropage_panel_data SET last_trend_update = NOW() - INTERVAL 1 DAY WHERE user_id = ?', [$user]);
+
+		$run = intropage_e2e_poller();
+
+		expect($run['status'])->toBe(0, $run['output'])
+			->and((float) intropage_e2e_cell("SELECT value FROM plugin_intropage_trends WHERE name = 'cmd_avail' AND user_id = ? ORDER BY cur_timestamp DESC LIMIT 1", [$user]))->toBeGreaterThan(0.0)
+			->and((int) intropage_e2e_cell("SELECT COUNT(*) FROM plugin_intropage_trends WHERE name = 'cmd_latency' AND user_id = ?", [$user]))->toBeGreaterThan(0)
+			->and((int) intropage_e2e_cell("SELECT COUNT(*) FROM plugin_intropage_panel_definition WHERE panel_id LIKE 'command\\_%'"))->toBe(7);
+	});
+
+	it('pins a site that holds a visible device', function () {
+		intropage_e2e_exec('INSERT INTO sites (name, latitude, longitude) VALUES (?, ?, ?)', ['e2e-site <b>', 48.85, 2.35]);
+
+		$site = (int) intropage_e2e_cell('SELECT MAX(id) FROM sites WHERE name = ?', ['e2e-site <b>']);
+
+		intropage_e2e_exec('INSERT INTO host (description, hostname, site_id, status) VALUES (?, ?, ?, 1)', ['e2e-site-host', 'e2e-site-host.invalid', $site]);
+
+		$row  = intropage_e2e_seed_panel('e2e_viewer', 'command_site_map', 1, 'double');
+		$body = intropage_e2e_client('e2e_viewer')->get("action=reload&force=true&header=false&panel_id=$row")['body'];
+
+		expect($body)->toContain('cmdMapPin--down')
+			->and($body)->toContain('e2e-site &lt;b&gt;')
+			->and($body)->not->toContain('e2e-site <b>')
+			->and($body)->toContain('<circle cx="2.35" cy="-48.85"');
+	});
+
+	it('falls back to devices when Thold is chosen but not enabled', function () {
+		if ((int) intropage_e2e_cell("SELECT COUNT(*) FROM plugin_config WHERE directory = 'thold' AND status = 1") > 0) {
+			$this->markTestSkipped('Thold is enabled on this stack.');
+		}
+
+		intropage_e2e_exec("REPLACE INTO settings (name, value) VALUES ('intropage_command_incident_source', 'thold')");
+
+		$row  = intropage_e2e_seed_panel('e2e_viewer', 'command_incidents');
+		$body = intropage_e2e_client('e2e_viewer')->get("action=reload&force=true&header=false&panel_id=$row")['body'];
+
+		expect($body)->toContain('Thold is not available');
+	});
+
+	it('counts breached thresholds when Thold is enabled', function () {
+		if ((int) intropage_e2e_cell("SELECT COUNT(*) FROM plugin_config WHERE directory = 'thold' AND status = 1") === 0) {
+			$this->markTestSkipped('Thold is not enabled on this stack.');
+		}
+
+		intropage_e2e_exec("REPLACE INTO settings (name, value) VALUES ('intropage_command_incident_source', 'thold')");
+
+		$row  = intropage_e2e_seed_panel('e2e_viewer', 'command_incidents');
+		$body = intropage_e2e_client('e2e_viewer')->get("action=reload&force=true&header=false&panel_id=$row")['body'];
+
+		expect($body)->toContain('Breached thresholds; critical ones have triggered')
+			->and($body)->not->toContain('Thold is not available');
+	});
 });

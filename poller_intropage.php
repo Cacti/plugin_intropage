@@ -198,6 +198,8 @@ function intropage_gather_stats(): array {
 
 	$panels = initialize_panel_library();
 
+	intropage_register_new_panels($panels);
+
 	intropage_purge_orphan_rows();
 
 	$upanels = intropage_poller_due_panels();
@@ -313,7 +315,8 @@ function intropage_gather_stats(): array {
 			'host_down', 'host_reco', 'host_disa',
 			'poller_output',
 			'syslog_incoming', 'syslog_total', 'syslog_alert', 'syslog_levels',
-			'dsstats_all', 'dsstats_null', 'boost_mem_size', 'boost_pending'
+			'dsstats_all', 'dsstats_null', 'boost_mem_size', 'boost_pending',
+			'cmd_avail', 'cmd_latency'
 		)");
 
 	// automatic autorefresh

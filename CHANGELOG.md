@@ -2,6 +2,12 @@
 
 --- develop ---
 
+* issue#492: Read the Bottom Availability alarm levels in their stored yellow/red order; devices between the two levels were shown red and devices below both levels yellow
+* issue#493: Register panels added to the library after install on upgrade and at the next poll, so they can be added to a dashboard without a manual library refresh
+* feature#493: Add the Network Command panels - Network Availability and Average Latency with trend sparklines over the dashboard timespan, Active Incidents (read from breached thresholds when Thold is enabled, or from device status, chosen by the new Incident Source setting), Monitored Devices, a Site Map of Cacti sites drawn on a built-in world outline with no external requests, Degraded Devices and Data Collector Status - and an Actions entry that adds them as a "Network Command" dashboard
+* feature#493: Let plugins draw links between sites on the Site Map through the `intropage_site_map_arcs` hook
+* feature#493: Let the Site Map show the extent of the sites or one country with its neighbours' borders, chosen by the new Site Map Area setting, from bundled Natural Earth country outlines
+* feature#493: Add a stylesheet for the Sentinel theme
 * dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row and a dragged card alone in its row no longer jumps up a row, and bind the add-card control once so a re-initialised grid receives added cards
 * dev: Return the resize request and its follow-up panel reload from the Card API onResize hook so a refresh of that panel waits until the resize has landed
 

@@ -26,6 +26,8 @@
 
 global $trend_timespans;
 
+require_once __DIR__ . '/countries.php';
+
 $status_colors = [
 	'red'    => __('Red Status', 'intropage'),
 	'yellow' => __('Yellow Status', 'intropage'),
@@ -354,5 +356,27 @@ $intropage_settings = [
 			'95/85' => '95 / 85% ' . __('Yellow / Red', 'intropage'),
 			'85/0'  => '85 / 84-0% ' . __('Yellow / Red', 'intropage')
 		],
+	],
+	'intropage_command_header' => [
+		'friendly_name' => __('Network Command Panels', 'intropage'),
+		'method'        => 'spacer',
+	],
+	'intropage_command_incident_source' => [
+		'friendly_name' => __('Incident Source', 'intropage'),
+		'description'   => __('Where the Active Incidents panel reads incidents from. Thresholds counts breached thresholds and treats triggered ones as critical. Devices counts devices that are down or recovering and treats down ones as critical. Automatic uses thresholds when the Thold plugin is enabled.', 'intropage'),
+		'method'        => 'drop_array',
+		'default'       => 'auto',
+		'array'         => [
+			'auto'  => __('Automatic', 'intropage'),
+			'thold' => __('Thresholds (Thold plugin)', 'intropage'),
+			'hosts' => __('Devices', 'intropage')
+		],
+	],
+	'intropage_site_map_area' => [
+		'friendly_name' => __('Site Map Area', 'intropage'),
+		'description'   => __('The area the Site Map panel shows: the whole world, the extent of the sites, or one country with its borders and neighbours. Sites outside the area are counted below the map.', 'intropage'),
+		'method'        => 'drop_array',
+		'default'       => 'world',
+		'array'         => intropage_map_areas(),
 	],
 ];
