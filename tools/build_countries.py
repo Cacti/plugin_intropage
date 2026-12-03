@@ -7,9 +7,15 @@ The input is geojson/ne_50m_admin_0_countries.geojson of
 https://github.com/nvkelso/natural-earth-vector; images/ was built with 0.02.
 Coordinates are degrees: x = longitude, y = -latitude, rounded to 2 decimals.
 """
-import json, math, sys
+import json, math, os, sys
 
-src, outdir, tol = sys.argv[1], sys.argv[2], float(sys.argv[3])
+tol = float(sys.argv[3])
+# Resolve the command-line paths and require an existing input file and output
+# directory; the output file names below are fixed, never taken from the input.
+src = os.path.realpath(sys.argv[1])
+outdir = os.path.realpath(sys.argv[2])
+if not os.path.isfile(src) or not os.path.isdir(outdir):
+    sys.exit('usage: build_countries.py <geojson file> <existing out dir> <tolerance>')
 
 def dp(points, tol):
     if len(points) < 3:
@@ -43,7 +49,9 @@ def fmt(v):
     return '0' if s in ('-0', '') else s
 
 countries = {}
-for f in json.load(open(src))['features']:
+with open(src, encoding='utf-8') as fh:
+    features = json.load(fh)['features']
+for f in features:
     p = f['properties']
     code = p.get('ISO_A2_EH') or p.get('ISO_A2')
     if not code or code == '-99' or len(code) != 2:
@@ -93,10 +101,11 @@ for f in json.load(open(src))['features']:
     countries[code] = entry
 
 index = {code: {k: e[k] for k in ('name', 'view', 'bbox')} for code, e in sorted(countries.items())}
-json.dump({'source': 'Natural Earth 1:50m Admin 0 Countries 5.x (public domain, naturalearthdata.com), simplified to %s degrees' % tol,
-           'projection': 'degrees: x = longitude, y = -latitude; view and bbox are [west, south, east, north]',
-           'countries': index}, open(outdir + '/countries.json', 'w'), separators=(',', ':'), ensure_ascii=False)
-with open(outdir + '/countries.svg', 'w') as svg:
+with open(os.path.join(outdir, 'countries.json'), 'w', encoding='utf-8') as out:
+    json.dump({'source': 'Natural Earth 1:50m Admin 0 Countries 5.x (public domain, naturalearthdata.com), simplified to %s degrees' % tol,
+               'projection': 'degrees: x = longitude, y = -latitude; view and bbox are [west, south, east, north]',
+               'countries': index}, out, separators=(',', ':'), ensure_ascii=False)
+with open(os.path.join(outdir, 'countries.svg'), 'w', encoding='utf-8') as svg:
     svg.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -90 360 180">\n')
     svg.write('<!-- Country outlines: Natural Earth 1:50m Admin 0 Countries 5.x (public domain,\n'
               '     naturalearthdata.com), simplified to %s degrees. x = longitude, y = -latitude.\n'
