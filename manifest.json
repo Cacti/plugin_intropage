@@ -23,7 +23,8 @@
         "manifest.json",
         "panellib/",
         "poller_intropage.php",
-        "setup.php"
+        "setup.php",
+        "tools/"
     ],
     "whitelist": []
 }

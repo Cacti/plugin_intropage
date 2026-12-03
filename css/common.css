@@ -402,10 +402,15 @@
 	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 18%, transparent);
 }
 
+/*
+ * Dim with opacity rather than a colour that mixes in currentColor: a theme
+ * stylesheet that sets the panel text colour after this one has been applied
+ * can leave a mixed colour computed from the previous (black) text colour.
+ */
 .cmdKpiCaption,
 .cmdMuted {
 	font-size: 12px;
-	color: color-mix(in srgb, currentColor 80%, transparent);
+	opacity: .8;
 }
 
 .cmdMap {
@@ -486,7 +491,7 @@
 
 .cmdMapMissing {
 	margin-left: auto;
-	color: color-mix(in srgb, currentColor 80%, transparent);
+	opacity: .8;
 }
 
 .cmdBadge {
@@ -525,5 +530,5 @@
 .cmdEmpty {
 	padding: 16px 6px;
 	text-align: center;
-	color: color-mix(in srgb, currentColor 80%, transparent);
+	opacity: .8;
 }
