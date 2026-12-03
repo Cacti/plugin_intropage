@@ -123,6 +123,16 @@ function register_top5(): array {
 	return $panels;
 }
 
+/**
+ * Reads the availability alarm levels, which are stored as yellow/red
+ * unlike the red/yellow ping and polling levels.
+ *
+ * @return array [yellow, red] thresholds.
+ */
+function top5_availability_levels(): array {
+	return explode('/', read_config_option('intropage_alert_worst_availability'));
+}
+
 // ------------------------------------ top5_worst_ping -----------------------------------------------------
 /**
  * Data-update function for the 'top5_ping' panel: lists the devices
@@ -242,8 +252,7 @@ function top5_availability($panel, $user_id): void {
 			LIMIT " . $lines);
 
 		if (cacti_sizeof($sql_worst_host)) {
-			$color          = read_config_option('intropage_alert_worst_availability');
-			[$red, $yellow] = explode('/', $color);
+			[$yellow, $red] = top5_availability_levels();
 
 			$panel['data'] = '<table class="cactiTable">' .
 				'<tr class="tableHeader">' .
@@ -573,8 +582,7 @@ function top5_availability_detail(): array {
 	}
 
 	if (cacti_sizeof($sql_worst_host)) {
-		$color          = read_config_option('intropage_alert_worst_availability');
-		[$red, $yellow] = explode('/', $color);
+		[$yellow, $red] = top5_availability_levels();
 
 		$panel['detail'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
