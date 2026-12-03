@@ -104,6 +104,13 @@ The Paper Plane fixture checks panel text and failed-device markers on dark
 surfaces. See [Paper Plane theme validation](docs/paper-plane-theme.md) for
 screenshots and tests.
 
+![Sentinel dashboard with seeded device measurements and alerts](tests/images/sentinel-theme-dashboard.png)
+
+The Sentinel fixture checks the navy panels, their status bars and row markers,
+and the Network Command panels. It runs when the Cacti checkout has the
+Sentinel theme. See [Sentinel theme validation](docs/sentinel-theme.md) for
+screenshots and tests.
+
 ## Requirements
 
 - Cacti 1.2.29 or later (the `compat` value in the `INFO` file). The plugin is
@@ -253,6 +260,49 @@ The Actions list can also move the dashboard: "Display Intropage in Console"
 shows it below the Cacti console, "Display Intropage in Tab as Default Page"
 shows it on its own tab and makes it the page after login.
 
+### Network Command dashboard
+
+"Add Network Command Dashboard" in the Actions list creates a dashboard named
+"Network Command" with the Network Command panels the user may see:
+
+![Network Command panels in the Sentinel theme, with a world and a country Site Map](tests/images/sentinel-theme-command.png)
+
+- Network Availability and Average Latency show the average over the devices
+  the user can see, with the change or a sparkline over the timespan chosen in
+  the timespan list. Their colours follow the "Alarm Red/Yellow Worst
+  Availability" and "Alarm Red/Yellow Ping" settings. The poller records one
+  sample of each per run.
+- Active Incidents counts breached thresholds, and triggered ones as critical,
+  or devices that are down or recovering, and down ones as critical. The
+  Incident Source setting on the Intropage settings tab chooses between them;
+  Automatic uses thresholds when Thold is enabled. A Thresholds setting falls
+  back to devices, and says so, while Thold is not available.
+- Site Map places each Cacti site that has a latitude and longitude on a world
+  outline that ships with the plugin, so the page makes no external requests.
+  A pin takes the worst status of the site's devices and, for users with
+  console access, links to the site's device list. The Site Map Area setting
+  shows the whole world (the default), the extent of the sites (Fit to Sites),
+  or one country with its borders and neighbours. A zoomed map counts the
+  sites outside it below the map. Country names follow the user's language
+  when PHP's intl extension is installed.
+- Degraded Devices lists devices that are down, recovering, or past the
+  availability or ping alarm levels, worst first.
+- Data Collector Status (a system panel) reports data collectors that are down
+  or have not reported for three polling intervals.
+
+Another plugin can draw links between places on the Site Map from the
+`intropage_site_map_arcs` hook. It receives `['user_id' => int, 'arcs' => []]`
+and returns it with arcs added, each
+`['from' => [lat, lon], 'to' => [lat, lon], 'severity' => 'up'|'warn'|'down', 'label' => string]`.
+Arcs with coordinates out of range are dropped, as are arcs past the first 200.
+
+The world outline is Natural Earth 1:110m land and the country outlines are
+Natural Earth 1:50m Admin 0 Countries, both in the public domain. The country
+outlines are one file, `images/countries.svg`, that the browser fetches once
+and caches; the panel refers to it, so a zoomed map adds little to the stored
+panel data. `tools/build_countries.py` rebuilds it and `images/countries.json`
+from the Natural Earth GeoJSON.
+
 ### Favorite graphs
 
 To add a graph, open it and click the eye icon next to it. The graph appears as
@@ -339,6 +389,8 @@ for their own panels with the cog icon.
 | Threshold | Last Threshold Events, Threshold | user | thold |
 | MacTrack | MacTrack Plugin, MacTrack Sites | user | mactrack |
 | Favorite Graphs | graphs added with the eye icon | user | |
+| Network Command | Network Availability, Average Latency, Active Incidents, Monitored Devices, Site Map, Degraded Devices | user | Active Incidents can read from thold |
+| Network Command | Data Collector Status | system | |
 
 System level panels show the same to every user. User level panels are
 limited to what the user is allowed to see in Cacti.

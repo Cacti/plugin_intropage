@@ -1,0 +1,116 @@
+/*
+ +-------------------------------------------------------------------------+
+ | Copyright (C) 2004-2026 The Cacti Group                                 |
+ |                                                                         |
+ | This program is free software; you can redistribute it and/or           |
+ | modify it under the terms of the GNU General Public License             |
+ | as published by the Free Software Foundation; either version 2          |
+ | of the License, or (at your option) any later version.                  |
+ |                                                                         |
+ | This program is distributed in the hope that it will be useful,         |
+ | but WITHOUT ANY WARRANTY; without even the implied warranty of          |
+ | MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the           |
+ | GNU General Public License for more details.                            |
+ +-------------------------------------------------------------------------+
+ | Cacti: The Complete RRDtool-based Graphing Solution                     |
+ +-------------------------------------------------------------------------+
+ | This code is designed, written, and maintained by the Cacti Group. See  |
+ | about.php and/or the AUTHORS file for specific developer information.   |
+ +-------------------------------------------------------------------------+
+ | http://www.cacti.net/                                                   |
+ +-------------------------------------------------------------------------+
+
+/*
+ * Sentinel: navy card surfaces. Panel headers stay neutral and show their
+ * status as an accent bar, so a red panel draws the eye without the whole
+ * dashboard turning into coloured blocks. The status colours come from the
+ * core Sentinel theme tokens, with fallbacks for pages loaded without it.
+ */
+
+.grid_item {
+	background-color: var(--sentinel-surface, #111a2b) !important;
+	border: 1px solid var(--sentinel-border, #243049);
+	border-radius: var(--sentinel-radius, 10px);
+	overflow: hidden;
+}
+
+.panel_data {
+	background-color: var(--sentinel-surface, #111a2b);
+	color: var(--sentinel-text, #e6edf5);
+}
+
+.panel_header {
+	height: 22px;
+}
+
+.ccCardHeader.color_green,
+.ccCardHeader.color_red,
+.ccCardHeader.color_yellow,
+.ccCardHeader.color_grey {
+	background: var(--sentinel-surface, #111a2b) !important;
+	border-bottom: 1px solid var(--sentinel-border-soft, #1c2638);
+}
+
+.ccCardHeader.color_green,
+.ccCardHeader.color_green i,
+.ccCardHeader.color_red,
+.ccCardHeader.color_red i,
+.ccCardHeader.color_yellow,
+.ccCardHeader.color_yellow i,
+.ccCardHeader.color_grey,
+.ccCardHeader.color_grey i {
+	color: var(--sentinel-text, #e6edf5) !important;
+}
+
+.ccCardHeader.color_green  { box-shadow: inset 3px 0 0 var(--sentinel-ok, #4ade80); }
+.ccCardHeader.color_red    { box-shadow: inset 3px 0 0 var(--sentinel-critical, #f87171); }
+.ccCardHeader.color_yellow { box-shadow: inset 3px 0 0 var(--sentinel-warn, #fbbf24); }
+.ccCardHeader.color_grey   { box-shadow: inset 3px 0 0 var(--sentinel-text-muted, #9aa7b8); }
+
+.color_green {
+	background: #22c55e !important;
+}
+
+.color_green_bubble {
+	color: var(--sentinel-ok, #4ade80);
+}
+
+.color_green, .color_green i {
+	color: #06210f !important;
+}
+
+.color_red {
+	background: #f87171 !important;
+}
+
+.color_red_bubble {
+	color: var(--sentinel-critical, #f87171);
+}
+
+.color_red, .color_red i {
+	color: #2a0707 !important;
+}
+
+.color_yellow {
+	background: #fbbf24 !important;
+}
+
+.color_yellow_bubble {
+	color: var(--sentinel-warn, #fbbf24);
+}
+
+.color_yellow, .color_yellow i {
+	color: #2a1d02 !important;
+}
+
+.color_grey {
+	background: #9aa7b8 !important;
+}
+
+.color_grey_bubble {
+	color: var(--sentinel-text-muted, #9aa7b8);
+}
+
+.color_grey, .color_grey i {
+	color: #0b1220 !important;
+}

@@ -274,6 +274,7 @@ function display_information(): bool {
 
 	if ($number_of_dashboards < 9) {
 		print '<option value="addpage_1">' . __('Add New Dashboard', 'intropage') . '</option>';
+		print '<option value="addcommand_1">' . __('Add Network Command Dashboard', 'intropage') . '</option>';
 	}
 
 	if ($dashboard_id > 1) {

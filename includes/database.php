@@ -465,7 +465,11 @@ function intropage_upgrade_database(): void {
 			db_execute("ALTER TABLE plugin_intropage_panel_dashboard ADD COLUMN priority int(11) DEFAULT '0'");
 		}
 
+		// Panels added to the library since the last version need definition
+		// rows before anyone can add them to a dashboard.
 		$panels = initialize_panel_library();
+		update_registered_panels($panels);
+
 		api_plugin_register_hook('intropage', 'page_head', 'intropage_page_head', 'setup.php', true);
 	}
 }

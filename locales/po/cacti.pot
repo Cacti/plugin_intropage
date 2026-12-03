@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-11-11 14:16-0500\n"
+"POT-Creation-Date: 2026-12-02 22:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Cacti Developers <developers@cacti.net>>\n"
 "Language-Team: Cacti Developers <developers@cacti.net>\n"
@@ -48,6 +48,10 @@ msgstr ""
 
 #: display.php
 msgid "Add New Dashboard"
+msgstr ""
+
+#: display.php
+msgid "Add Network Command Dashboard"
 msgstr ""
 
 #: display.php
@@ -241,6 +245,18 @@ msgstr ""
 
 #: display.php
 msgid "Close"
+msgstr ""
+
+#: includes/countries.php
+msgid "Fit to Sites"
+msgstr ""
+
+#: includes/countries.php
+msgid "World"
+msgstr ""
+
+#: includes/functions.php
+msgid "Network Command"
 msgstr ""
 
 #: includes/functions.php
@@ -867,6 +883,38 @@ msgstr ""
 msgid "Yellow / Red"
 msgstr ""
 
+#: includes/variables.php panellib/command.php
+msgid "Network Command Panels"
+msgstr ""
+
+#: includes/variables.php
+msgid "Incident Source"
+msgstr ""
+
+#: includes/variables.php
+msgid "Where the Active Incidents panel reads incidents from. Thresholds counts breached thresholds and treats triggered ones as critical. Devices counts devices that are down or recovering and treats down ones as critical. Automatic uses thresholds when the Thold plugin is enabled."
+msgstr ""
+
+#: includes/variables.php
+msgid "Automatic"
+msgstr ""
+
+#: includes/variables.php
+msgid "Thresholds (Thold plugin)"
+msgstr ""
+
+#: includes/variables.php panellib/graphs.php panellib/mactrack.php
+msgid "Devices"
+msgstr ""
+
+#: includes/variables.php
+msgid "Site Map Area"
+msgstr ""
+
+#: includes/variables.php
+msgid "The area the Site Map panel shows: the whole world, the extent of the sites, or one country with its borders and neighbours. Sites outside the area are counted below the map."
+msgstr ""
+
 #: intropage_panels.php
 msgid "Enable"
 msgstr ""
@@ -923,6 +971,15 @@ msgstr ""
 msgid "The plugin that provides this panel. Intropage's own panels show as Core."
 msgstr ""
 
+#: intropage_panels.php panellib/analyze.php panellib/command.php
+#: panellib/graphs.php panellib/thold.php
+msgid "Status"
+msgstr ""
+
+#: intropage_panels.php
+msgid "Whether the panel is enabled."
+msgstr ""
+
 #: intropage_panels.php
 msgid "Category"
 msgstr ""
@@ -940,11 +997,19 @@ msgid "System panels are shared by all users; User panels are per-user."
 msgstr ""
 
 #: intropage_panels.php
+msgid "Plugins that must be enabled for this panel to render."
+msgstr ""
+
+#: intropage_panels.php
 msgid "Requires"
 msgstr ""
 
 #: intropage_panels.php
-msgid "Plugins that must be enabled for this panel to render."
+msgid "The function the poller calls to collect this panel's data."
+msgstr ""
+
+#: intropage_panels.php
+msgid "Update Function"
 msgstr ""
 
 #: intropage_panels.php
@@ -953,23 +1018,6 @@ msgstr ""
 
 #: intropage_panels.php
 msgid "The panel data collection interval."
-msgstr ""
-
-#: intropage_panels.php
-msgid "Update Function"
-msgstr ""
-
-#: intropage_panels.php
-msgid "The function the poller calls to collect this panel's data."
-msgstr ""
-
-#: intropage_panels.php panellib/analyze.php panellib/graphs.php
-#: panellib/thold.php
-msgid "Status"
-msgstr ""
-
-#: intropage_panels.php
-msgid "Whether the panel is enabled."
 msgstr ""
 
 #: intropage_panels.php
@@ -1044,7 +1092,7 @@ msgstr ""
 msgid "Host"
 msgstr ""
 
-#: panellib/alert.php panellib/poller.php
+#: panellib/alert.php panellib/command.php panellib/poller.php
 msgid "State"
 msgstr ""
 
@@ -1642,6 +1690,222 @@ msgstr ""
 msgid "Busiest interface utilization"
 msgstr ""
 
+#: panellib/command.php
+msgid "Headline availability, latency, incident, site map and collector panels."
+msgstr ""
+
+#: panellib/command.php
+msgid "Network Availability"
+msgstr ""
+
+#: panellib/command.php
+msgid "Average availability of the monitored devices and its change over the dashboard timespan."
+msgstr ""
+
+#: panellib/command.php
+msgid "Average Latency"
+msgstr ""
+
+#: panellib/command.php
+msgid "Average ping time of the devices that are up, with its trend over the dashboard timespan."
+msgstr ""
+
+#: panellib/command.php
+msgid "Active Incidents"
+msgstr ""
+
+#: panellib/command.php
+msgid "Breached thresholds, or devices that are down or recovering, with the critical count."
+msgstr ""
+
+#: panellib/command.php
+msgid "Monitored Devices"
+msgstr ""
+
+#: panellib/command.php
+msgid "Number of enabled devices and how many of them are up."
+msgstr ""
+
+#: panellib/command.php
+msgid "Site Map"
+msgstr ""
+
+#: panellib/command.php
+msgid "World map of the sites that have coordinates, coloured by the worst device status at each site."
+msgstr ""
+
+#: panellib/command.php
+msgid "Degraded Devices"
+msgstr ""
+
+#: panellib/command.php
+msgid "Devices that are down, recovering, or below the availability or above the ping alarm levels."
+msgstr ""
+
+#: panellib/command.php
+msgid "Data Collector Status"
+msgstr ""
+
+#: panellib/command.php
+msgid "Whether every enabled data collector has reported within three polling intervals."
+msgstr ""
+
+#: panellib/command.php
+msgid "No devices with an availability method"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Average over %s devices"
+msgstr ""
+
+#: panellib/command.php
+msgid "No devices are up"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Average of %s devices that are up"
+msgstr ""
+
+#: panellib/command.php
+msgid "Average latency trend"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s Critical"
+msgstr ""
+
+#: panellib/command.php
+msgid "Breached thresholds; critical ones have triggered"
+msgstr ""
+
+#: panellib/command.php
+msgid "Thold is not available; showing devices down or recovering"
+msgstr ""
+
+#: panellib/command.php
+msgid "Devices down or recovering; critical ones are down"
+msgstr ""
+
+#: panellib/command.php panellib/thold.php
+msgid "Breached"
+msgstr ""
+
+#: panellib/command.php panellib/system.php panellib/thold.php
+msgid "Triggered"
+msgstr ""
+
+#: panellib/command.php panellib/graphs.php panellib/mactrack.php
+msgid "Down"
+msgstr ""
+
+#: panellib/command.php panellib/graphs.php panellib/poller.php
+msgid "Recovering"
+msgstr ""
+
+#: panellib/command.php
+msgid "No active incidents"
+msgstr ""
+
+#: panellib/command.php
+msgid "Incident"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s up, %s down"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s: %s devices, %s down, %s recovering"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Map of %s sites"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s up"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s recovering"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s down"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "%s unknown"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Sites outside this map: %s"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Sites without coordinates: %s"
+msgstr ""
+
+#: panellib/command.php
+msgid "No sites with visible devices"
+msgstr ""
+
+#: panellib/command.php
+msgid "All devices are within their alarm levels"
+msgstr ""
+
+#: panellib/command.php panellib/syslog.php
+msgid "Device"
+msgstr ""
+
+#: panellib/command.php panellib/top5.php
+msgid "Availability"
+msgstr ""
+
+#: panellib/command.php
+msgid "Latency"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "avg %s"
+msgstr ""
+
+#: panellib/command.php
+msgid "No enabled data collectors"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "All collectors online (%s)"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "Collectors offline: %s of %s"
+msgstr ""
+
+#: panellib/command.php
+#, php-format
+msgid "last seen %s"
+msgstr ""
+
+#: panellib/command.php
+msgid "never reported"
+msgstr ""
+
 #: panellib/graphs.php
 msgid "Graphical Panels"
 msgstr ""
@@ -1686,14 +1950,6 @@ msgstr ""
 msgid "Devices: "
 msgstr ""
 
-#: panellib/graphs.php panellib/mactrack.php
-msgid "Down"
-msgstr ""
-
-#: panellib/graphs.php panellib/poller.php
-msgid "Recovering"
-msgstr ""
-
 #: panellib/graphs.php
 msgid "Data Type"
 msgstr ""
@@ -1704,10 +1960,6 @@ msgstr ""
 
 #: panellib/graphs.php
 msgid "No untemplated datasources found"
-msgstr ""
-
-#: panellib/graphs.php panellib/mactrack.php
-msgid "Devices"
 msgstr ""
 
 #: panellib/graphs.php
@@ -2149,10 +2401,6 @@ msgid "Syslog plugin not installed/running"
 msgstr ""
 
 #: panellib/syslog.php
-msgid "Device"
-msgstr ""
-
-#: panellib/syslog.php
 msgid "Syslog plugin is not enabled"
 msgstr ""
 
@@ -2344,10 +2592,6 @@ msgstr ""
 msgid "Down Hosts"
 msgstr ""
 
-#: panellib/system.php panellib/thold.php
-msgid "Triggered"
-msgstr ""
-
 #: panellib/system.php
 msgid "Poller out. itms"
 msgstr ""
@@ -2418,10 +2662,6 @@ msgstr ""
 
 #: panellib/thold.php
 msgid "Thold plugin not installed/running"
-msgstr ""
-
-#: panellib/thold.php
-msgid "Breached"
 msgstr ""
 
 #: panellib/thold.php
@@ -2514,10 +2754,6 @@ msgstr ""
 
 #: panellib/top5.php
 msgid "Top 20 Hosts with the Worst Availability"
-msgstr ""
-
-#: panellib/top5.php
-msgid "Availability"
 msgstr ""
 
 #: panellib/top5.php

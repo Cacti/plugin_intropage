@@ -342,3 +342,188 @@
 .bus_graph {
 	cursor: pointer;
 }
+
+/* ---- Network Command panels ---- */
+
+/* Same markup as core card_sparkline(), for cores that predate it. */
+.ccSpark { width: 100%; height: 28px; }
+.ccSparkSvg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ccSparkLine { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ccSparkLine--up   { stroke: var(--cc-sev-up,   #3c9a5f); }
+.ccSparkLine--warn { stroke: var(--cc-sev-warn, #d9830f); }
+.ccSparkLine--down { stroke: var(--cc-sev-down, #cc0000); }
+.ccSparkArea--up   { fill: color-mix(in srgb, var(--cc-sev-up,   #3c9a5f) 18%, transparent); }
+.ccSparkArea--warn { fill: color-mix(in srgb, var(--cc-sev-warn, #d9830f) 18%, transparent); }
+.ccSparkArea--down { fill: color-mix(in srgb, var(--cc-sev-down, #cc0000) 18%, transparent); }
+.ccSpark--empty {
+	box-sizing: border-box;
+	height: 14px;
+	margin-bottom: 14px;
+	border-bottom: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.cmdKpi {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 6px;
+}
+
+.cmdKpiHead {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.cmdKpiValue {
+	font-size: 32px;
+	font-weight: 600;
+	line-height: 1.1;
+}
+
+.cmdKpiNote {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+/*
+ * Severity text mixes the severity hue with the theme's text colour, which
+ * keeps it legible on both light and dark panels.
+ */
+
+.cmdKpiNote--up   { color: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 30%, currentColor); }
+
+/* The critical count reads as a pill, as in the incident card of the mockup. */
+.cmdKpiNote--down {
+	padding: 2px 10px;
+	border-radius: 999px;
+	color: color-mix(in srgb, var(--cc-sev-down, #cc0000) 30%, currentColor);
+	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 18%, transparent);
+}
+
+.cmdKpiCaption,
+.cmdMuted {
+	font-size: 12px;
+	color: color-mix(in srgb, currentColor 80%, transparent);
+}
+
+.cmdMap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.cmdMapSvg {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: 360px;
+}
+
+.cmdMapLand {
+	fill: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+/* A country view draws its neighbours with borders and the chosen country a shade lighter. */
+.cmdMapLand--country {
+	stroke: color-mix(in srgb, currentColor 35%, transparent);
+	stroke-width: 0.75px;
+}
+
+.cmdMapLand--focus {
+	fill: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.cmdMapPin circle {
+	stroke: color-mix(in srgb, currentColor 35%, transparent);
+	stroke-width: 0.6;
+}
+
+/* Several themes set every SVG circle to fill: transparent !important for their charts. */
+.cmdMapPin--up circle   { fill: var(--cc-sev-up,   #3c9a5f) !important; }
+.cmdMapPin--warn circle { fill: var(--cc-sev-warn, #d9830f) !important; }
+.cmdMapPin--down circle { fill: var(--cc-sev-down, #cc0000) !important; }
+.cmdMapPin--none circle { fill: color-mix(in srgb, currentColor 45%, transparent) !important; }
+
+.cmdMap a:focus-visible .cmdMapPin circle,
+.cmdMap a:hover .cmdMapPin circle {
+	stroke: currentColor;
+	stroke-width: 1.2;
+}
+
+.cmdMapArc {
+	fill: none;
+	stroke-width: 1.5;
+	opacity: 0.7;
+}
+
+.cmdMapArc--up   { stroke: var(--cc-sev-up,   #3c9a5f); }
+.cmdMapArc--warn { stroke: var(--cc-sev-warn, #d9830f); }
+.cmdMapArc--down { stroke: var(--cc-sev-down, #cc0000); }
+.cmdMapArc--none { stroke: color-mix(in srgb, currentColor 45%, transparent); }
+
+.cmdMapLegend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	font-size: 12px;
+}
+
+.cmdMapKey {
+	display: inline-block;
+	width: 9px;
+	height: 9px;
+	margin-right: 5px;
+	border-radius: 50%;
+	vertical-align: middle;
+}
+
+.cmdMapKey--up   { background: var(--cc-sev-up,   #3c9a5f); }
+.cmdMapKey--warn { background: var(--cc-sev-warn, #d9830f); }
+.cmdMapKey--down { background: var(--cc-sev-down, #cc0000); }
+.cmdMapKey--none { background: color-mix(in srgb, currentColor 45%, transparent); }
+
+.cmdMapMissing {
+	margin-left: auto;
+	color: color-mix(in srgb, currentColor 80%, transparent);
+}
+
+.cmdBadge {
+	display: inline-block;
+	margin: 8px 4px;
+	padding: 6px 14px;
+	border-radius: 8px;
+	font-weight: 600;
+}
+
+.cmdBadge::before {
+	content: '';
+	display: inline-block;
+	width: 9px;
+	height: 9px;
+	margin-right: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.cmdBadge--up {
+	color: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 30%, currentColor);
+	background: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 14%, transparent);
+}
+
+.cmdBadge--down {
+	color: color-mix(in srgb, var(--cc-sev-down, #cc0000) 30%, currentColor);
+	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 14%, transparent);
+}
+
+.cmdList {
+	margin: 4px 0 0;
+	padding-left: 18px;
+}
+
+.cmdEmpty {
+	padding: 16px 6px;
+	text-align: center;
+	color: color-mix(in srgb, currentColor 80%, transparent);
+}
