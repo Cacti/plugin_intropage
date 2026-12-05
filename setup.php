@@ -551,11 +551,16 @@ function intropage_page_head(): void {
 
 	$selectedTheme = get_selected_theme();
 
-	// shared card chrome first so common.css / the theme can override its variables;
-	// Cacti 1.2.32+ ships it in core (include/css/cards.css), so bundle the plugin's
-	// own copy only when core does not provide it
+	// shared card chrome and chart widgets first so common.css / the theme can
+	// override their variables; Cacti 1.2.32+ ships them in core
+	// (include/css/cards.css, include/css/card-widgets.css), so bundle the
+	// plugin's own copies only when core does not provide them
 	if (!file_exists($config['base_path'] . '/include/css/cards.css')) {
 		print get_md5_include_css('plugins/intropage/css/cards.css');
+	}
+
+	if (!file_exists($config['base_path'] . '/include/css/card-widgets.css')) {
+		print get_md5_include_css('plugins/intropage/css/card-widgets.css');
 	}
 	print get_md5_include_css('plugins/intropage/css/common.css');
 
