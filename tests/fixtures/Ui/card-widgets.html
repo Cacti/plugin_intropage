@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Intropage card widget regression fixture</title></head>
+<body>
+	<!-- One of each Card API chart widget, as the core card_*() helpers render them; modifier classes are stacked so every severity and series rule applies. -->
+	<main id="widgets" style="padding:20px;width:320px">
+		<div class="ccGauge">
+			<svg class="ccGaugeSvg" viewBox="0 0 120 68" role="img" aria-label="Load">
+				<path class="ccGaugeTrack" d="M10 60 A50 50 0 0 1 110 60" fill="none" pathLength="100"></path>
+				<path class="ccGaugeValue ccGaugeValue--up ccGaugeValue--warn ccGaugeValue--down ccGaugeValue--none" d="M10 60 A50 50 0 0 1 110 60" fill="none" pathLength="100" stroke-dasharray="60.00 100"></path>
+				<line class="ccGaugeTick" x1="29.60" y1="29.60" x2="19.69" y2="19.69"></line>
+			</svg>
+			<div class="ccGaugeText"><span class="ccGaugeValueText">60%</span><span class="ccGaugeSub">last hour</span></div>
+		</div>
+		<div class="ccBarRow">
+			<div class="ccBarHead"><span>Disk</span><span>75%</span></div>
+			<div class="ccBar"><span class="ccBarFill ccBarFill--up ccBarFill--warn ccBarFill--down ccBarFill--none" style="width:75%"></span></div>
+			<span class="ccBarLabel">75% used</span>
+		</div>
+		<div class="ccBullet">
+			<div class="ccBulletHead"><span class="ccBulletLabel">Latency</span><span class="ccBulletAvg">10/50/90</span></div>
+			<div class="ccBulletTrack">
+				<div class="ccBulletRange ccBulletRange--up ccBulletRange--warn ccBulletRange--down ccBulletRange--none" style="left:10%;width:80%"></div>
+				<div class="ccBulletMarker" style="left:50%"></div>
+				<div class="ccBulletAvgMarker" style="left:40%"></div>
+			</div>
+			<div class="ccBulletScale"><span>0</span><span>100</span></div>
+		</div>
+		<div class="ccStack"><span class="ccStackSeg ccStackSeg--up ccStackSeg--warn ccStackSeg--down ccStackSeg--none" style="width:40%"></span></div>
+		<div class="ccStackLegend">
+			<span><span class="ccStackChip ccStackChip--up ccStackChip--warn ccStackChip--down ccStackChip--none"></span>Up</span>
+			<span><span class="ccStackChip ccStackChip--s1 ccStackChip--s2 ccStackChip--s3 ccStackChip--s4 ccStackChip--s5 ccStackChip--s6"></span>Series</span>
+		</div>
+		<div class="ccSpark">
+			<svg class="ccSparkSvg" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="Traffic">
+				<polygon class="ccSparkArea ccSparkArea--up ccSparkArea--warn ccSparkArea--down ccSparkArea--none" points="0,28 0,26 100,2 100,28"></polygon>
+				<polyline class="ccSparkLine ccSparkLine--up ccSparkLine--warn ccSparkLine--down ccSparkLine--none" points="0,26 100,2" fill="none"></polyline>
+				<polyline id="series-line" class="ccSparkLine ccSparkLine--s6 ccSparkLine--s5 ccSparkLine--s4 ccSparkLine--s3 ccSparkLine--s2 ccSparkLine--s1" points="0,2 100,26" fill="none"></polyline>
+			</svg>
+		</div>
+		<div class="ccSpark ccSpark--empty" role="img" aria-label="No samples"></div>
+		<div class="ccCols">
+			<svg class="ccColsSvg" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="Errors">
+				<rect class="ccColsBar ccColsBar--up ccColsBar--warn ccColsBar--down ccColsBar--none" x="5" y="1" width="20" height="13.5"></rect>
+				<line class="ccColsBase" x1="0" y1="14.50" x2="100" y2="14.50" vector-effect="non-scaling-stroke"></line>
+			</svg>
+		</div>
+		<div class="ccCols ccCols--empty" role="img" aria-label="No samples"></div>
+		<div class="ccDonut">
+			<div class="ccDonutFigure">
+				<svg class="ccDonutSvg" viewBox="0 0 100 100" role="img" aria-label="85%">
+					<circle class="ccDonutTrack" cx="50" cy="50" r="40" fill="none"></circle>
+					<g transform="rotate(-90 50 50)"><circle class="ccDonutSeg ccDonutSeg--up ccDonutSeg--warn ccDonutSeg--down ccDonutSeg--none ccDonutSeg--s1 ccDonutSeg--s2 ccDonutSeg--s3 ccDonutSeg--s4 ccDonutSeg--s5 ccDonutSeg--s6" cx="50" cy="50" r="40" fill="none" pathLength="100" stroke-dasharray="85.00 15.00"></circle></g>
+				</svg>
+				<div class="ccDonutText"><span class="ccDonutValue">85%</span><span class="ccDonutSub">used</span></div>
+			</div>
+		</div>
+		<div class="ccRing ccRing--up ccRing--warn ccRing--down" style="--cc-pct:42.00"><span class="ccRingValue">42%</span><span class="ccRingSub">CPU</span></div>
+		<div class="ccBox">
+			<div class="ccBoxTrack">
+				<div class="ccBoxWhisker" style="left:5.00%;width:40.00%"></div>
+				<div class="ccBoxBody ccBoxBody--up ccBoxBody--warn ccBoxBody--down ccBoxBody--none" style="left:10.00%;width:20.00%"></div>
+				<div class="ccBoxMedian" style="left:17.50%"></div>
+			</div>
+		</div>
+		<div class="ccWaffle" role="img" aria-label="2% up"><span class="ccWaffleCell ccWaffleCell--up ccWaffleCell--warn ccWaffleCell--down ccWaffleCell--none"></span><span class="ccWaffleCell"></span></div>
+		<div class="ccStat"><span class="ccStatValue">12 ms</span><span class="ccStatLabel">Latency</span><span class="ccStatDelta ccStatDelta--up ccStatDelta--down"><span aria-hidden="true">&#9650;</span> +8.0%</span></div>
+		<div class="ccTiles"><div class="ccTile ccTile--up ccTile--warn ccTile--down"><span class="ccTileValue">3</span><span class="ccTileLabel">Down</span></div></div>
+		<div class="ccDistRow"><span class="ccDistLabel" title="eth0">eth0</span><span class="ccDistTrack"><span class="ccDistFill ccDistFill--up ccDistFill--warn ccDistFill--down" style="width:80.00%"></span></span><span class="ccDistValue">80</span></div>
+		<span class="ccMiniBar"><span class="ccMiniBarFill ccMiniBarFill--up ccMiniBarFill--warn ccMiniBarFill--down" style="width:40.00%"></span></span>
+		<p class="ccEmpty">No data</p>
+		<span class="ccPill ccPill--up ccPill--warn ccPill--down ccPill--none">Up</span>
+	</main>
+</body>
+</html>
