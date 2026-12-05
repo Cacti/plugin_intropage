@@ -82,6 +82,22 @@ test.afterEach(async ({ page }, info) => {
 	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify(coverage));
 });
 
+// The bundled css/card-widgets.css loads only on a Cacti without
+// include/css/card-widgets.css, so the core-backed dashboard never applies it.
+test('bundled card widget stylesheet lays out every chart widget', async ({ page }) => {
+	await page.setContent(readFileSync(resolve(root, 'tests/fixtures/Ui/card-widgets.html'), 'utf8'));
+	await installCss(page, resolve(root, 'css/card-widgets.css'));
+	await expect(page.locator('.ccGauge')).toHaveCSS('display', 'flex');
+	await expect(page.locator('.ccRing')).toHaveCSS('width', '96px');
+	await expect(page.locator('.ccRing')).toHaveCSS('height', '96px');
+	expect(await page.locator('.ccRing').evaluate(element => getComputedStyle(element, '::before').backgroundImage)).toContain('conic-gradient');
+	await expect(page.locator('.ccDonutText')).toHaveCSS('position', 'absolute');
+	await expect(page.locator('#series-line')).toHaveCSS('stroke', 'rgb(213, 94, 0)');
+	await expect(page.locator('.ccColsBase')).toHaveCSS('stroke-width', '1px');
+	expect(await page.locator('.ccWaffle').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(10);
+	await expect(page.locator('.ccTile .ccTileValue')).toHaveCSS('color', 'rgb(204, 0, 0)');
+});
+
 for (const { theme, palette } of themes) {
 	for (const row of ['odd', 'even', '']) {
 		test(`${theme}${palette ? ' ' + palette : ''} severity indicators contrast with titlebars and ${row || 'white'} rows`, async ({ page }) => {

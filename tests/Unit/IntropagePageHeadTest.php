@@ -51,13 +51,15 @@ it('bundles the plugin card stylesheet when core does not ship one', function ()
 		rmdir($base);
 	}
 
-	expect($output)->toContain('plugins/intropage/css/cards.css');
+	expect($output)->toContain('plugins/intropage/css/cards.css')
+		->and($output)->toContain('plugins/intropage/css/card-widgets.css');
 });
 
-it('does not bundle the plugin card stylesheet when core already ships one', function () {
+it('does not bundle the plugin card stylesheets when core already ships them', function () {
 	$base = sys_get_temp_dir() . '/intropage-core-' . uniqid('', true);
 	mkdir($base . '/include/css', 0777, true);
 	file_put_contents($base . '/include/css/cards.css', '/* core copy */');
+	file_put_contents($base . '/include/css/card-widgets.css', '/* core copy */');
 
 	$previous = $GLOBALS['config']['base_path'];
 	$GLOBALS['config']['base_path'] = $base;
@@ -69,10 +71,12 @@ it('does not bundle the plugin card stylesheet when core already ships one', fun
 	} finally {
 		$GLOBALS['config']['base_path'] = $previous;
 		unlink($base . '/include/css/cards.css');
+		unlink($base . '/include/css/card-widgets.css');
 		rmdir($base . '/include/css');
 		rmdir($base . '/include');
 		rmdir($base);
 	}
 
-	expect($output)->not->toContain('plugins/intropage/css/cards.css');
+	expect($output)->not->toContain('plugins/intropage/css/cards.css')
+		->and($output)->not->toContain('plugins/intropage/css/card-widgets.css');
 });
