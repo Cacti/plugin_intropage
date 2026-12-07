@@ -6,6 +6,7 @@
         "includes/intropage.js"
     ],
     "expected": [
+        "AGENTS.md",
         "CHANGELOG.md",
         "INFO",
         "LICENSE",
