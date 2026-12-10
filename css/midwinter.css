@@ -172,3 +172,23 @@ circle {
 	border-color: rgba(97, 97, 97, 0.5);
 	color: #424242;
 }
+
+/*
+ * Light palette dashboard tabs and breadcrumb. The core theme gives the
+ * selected tab a fixed dark background with near-black light-palette text,
+ * and its pale link blue is washed out on white.
+ */
+[data-theme-color='light'] #intropage_main .tabs nav {
+	border-bottom-color: var(--border-color);
+}
+
+[data-theme-color='light'] #intropage_main .tabs a,
+[data-theme-color='light'] body:has(#intropage_main) #navTitle .hyperLink {
+	color: #0d5796;
+}
+
+[data-theme-color='light'] #intropage_main .tabs nav a.selected {
+	color: var(--text-color-normal);
+	background-color: #e3effa;
+	border-bottom-color: var(--background-navigation);
+}
