@@ -33,6 +33,18 @@
 	padding: 0px;
 }
 
+.intropage_status_pill.enabled {
+	background-color: rgba(148, 179, 107, 0.18);
+	border-color: rgba(167, 217, 134, 0.6);
+	color: #c3e39b;
+}
+
+.intropage_status_pill.disabled {
+	background-color: rgba(161, 161, 161, 0.14);
+	border-color: rgba(161, 161, 161, 0.5);
+	color: #bdbdbd;
+}
+
 .color_green {
 	background: #348034 !important;
 }
