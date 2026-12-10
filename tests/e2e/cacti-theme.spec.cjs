@@ -119,6 +119,30 @@ test('sentinel status pills stay legible and follow the theme tokens', async ({ 
 	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(203, 213, 225)');
 });
 
+for (const palette of ['dark', 'light']) {
+	test(`midwinter ${palette} dashboard tabs and breadcrumb are legible`, async ({ page }) => {
+		await page.setContent('<!DOCTYPE html><div id="breadCrumbBar"><div id="navTitle"><div class="rubric"><a id="crumb" class="hyperLink" href="#">Console</a></div></div></div>' +
+			'<div id="intropage_main"><div class="float_left"><div class="tabs"><nav><ul>' +
+			'<li><a id="tab-selected" class="tab pic selected" href="#">Default</a></li>' +
+			'<li><a id="tab-other" class="tab pic" href="#">Fluffy Cat</a></li>' +
+			'</ul></nav></div></div></div>');
+		await preparePalette(page, palette);
+		await installCss(page, resolve(core, 'include/themes/midwinter/main.css'));
+		// Cacti 1.2.x Midwinter declarations that the pinned core may not ship: a fixed
+		// dark selected tab and the pale link blue in both palettes.
+		await page.addStyleTag({ content: '.tabs nav a.selected { color: var(--text-color-lighter); background-color: #1c1e2d; } ' +
+			'.hyperLink { color: var(--text-color-highlight-a); } html[data-theme-color] { --text-color-highlight-a: hsl(202, 64%, 60%); }' });
+		for (const file of [resolve(root, 'css/common.css'), resolve(root, 'css/midwinter.css')]) {
+			await installCss(page, file);
+		}
+		await expect(page.locator('body')).toHaveCSS('opacity', '1');
+		for (const element of await page.locator('#crumb, #tab-selected, #tab-other').all()) {
+			const contrast = await element.evaluate(elementContrast);
+			expect(contrast.ratio, contrast.id).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+}
+
 for (const { theme, palette } of themes) {
 	for (const row of ['odd', 'even', '']) {
 		test(`${theme}${palette ? ' ' + palette : ''} severity indicators contrast with titlebars and ${row || 'white'} rows`, async ({ page }) => {
