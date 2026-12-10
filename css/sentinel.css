@@ -43,6 +43,19 @@
 	height: 22px;
 }
 
+/* Panel Library status pills, tinted from the Sentinel status tokens */
+.intropage_status_pill.enabled {
+	background-color: color-mix(in srgb, var(--sentinel-ok, #4ade80) 15%, transparent);
+	border-color: color-mix(in srgb, var(--sentinel-ok, #4ade80) 55%, transparent);
+	color: var(--sentinel-ok, #4ade80);
+}
+
+.intropage_status_pill.disabled {
+	background-color: color-mix(in srgb, var(--sentinel-text-muted, #9aa7b8) 12%, transparent);
+	border-color: color-mix(in srgb, var(--sentinel-text-muted, #9aa7b8) 45%, transparent);
+	color: var(--sentinel-text-muted, #9aa7b8);
+}
+
 .ccCardHeader.color_green,
 .ccCardHeader.color_red,
 .ccCardHeader.color_yellow,

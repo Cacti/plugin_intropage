@@ -98,6 +98,27 @@ test('bundled card widget stylesheet lays out every chart widget', async ({ page
 	await expect(page.locator('.ccTile .ccTileValue')).toHaveCSS('color', 'rgb(204, 0, 0)');
 });
 
+// Most Cacti cores do not ship the Sentinel theme, so check the plugin's
+// Sentinel pill rules on their own against the Sentinel surface colour.
+test('sentinel status pills stay legible and follow the theme tokens', async ({ page }) => {
+	await page.setContent('<!DOCTYPE html><body style="background-color: #111a2b">' +
+		'<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span>' +
+		'<span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span></body>');
+	for (const file of ['css/common.css', 'css/sentinel.css']) await installCss(page, resolve(root, file));
+	await expect(page.locator('#pill-enabled')).toHaveCSS('color', 'rgb(74, 222, 128)');
+	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(154, 167, 184)');
+	for (const pill of await page.locator('.intropage_status_pill').all()) {
+		const contrast = await pill.evaluate(elementContrast);
+		expect(contrast.ratio, contrast.id).toBeGreaterThanOrEqual(4.5);
+	}
+	await page.locator('body').evaluate(body => {
+		body.style.setProperty('--sentinel-ok', '#22c55e');
+		body.style.setProperty('--sentinel-text-muted', '#cbd5e1');
+	});
+	await expect(page.locator('#pill-enabled')).toHaveCSS('color', 'rgb(34, 197, 94)');
+	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(203, 213, 225)');
+});
+
 for (const { theme, palette } of themes) {
 	for (const row of ['odd', 'even', '']) {
 		test(`${theme}${palette ? ' ' + palette : ''} severity indicators contrast with titlebars and ${row || 'white'} rows`, async ({ page }) => {
@@ -105,7 +126,12 @@ for (const { theme, palette } of themes) {
 				`<div class="cactiTableTitleRow"><div class="cactiTableTitle">Panel Details</div>` +
 				`<div class="cactiTableButton"><i id="bubble-${color}" class="color_${color}_bubble">●</i></div></div>` +
 				`<div${palette ? ' class="grid_item"' : theme === 'paper-plane' ? ' class="panel_data"' : ''}><table class="cactiTable"><tr class="${row}"><td><span id="square-${color}" class="inpa_sq color_${color}"></span>Device status</td></tr></table></div>`
-			).join('') + `<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span><span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span>` + '</div>');
+			).join('') + '</div>' +
+				// The Panel Library prints its pills in form_alternate_row rows,
+				// which are always odd or, as it passes $light, even-alternate.
+				(row ? `<table class="cactiTable"><tr class="${row === 'even' ? 'even-alternate' : row} tableRow selectable"><td>` +
+				`<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span><span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span>` +
+				'</td></tr></table>' : ''));
 			await preparePalette(page, palette);
 			for (const file of [resolve(core, `include/themes/${theme}/main.css`), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
 				await installCss(page, file);
@@ -117,8 +143,9 @@ for (const { theme, palette } of themes) {
 			expect(indicators).toHaveLength(8);
 			if (palette) expect(new Set(indicators.filter(item => item.id.startsWith('bubble-')).map(item => item.foreground)).size, 'distinct severity colors').toBe(4);
 			for (const indicator of indicators) expect(indicator.ratio, indicator.id).toBeGreaterThanOrEqual(3);
-			// The Enabled/Disabled status pills carry their own opaque colour, so
-			// their label must stay legible against it on every theme.
+			// The Enabled/Disabled status pills tint the row behind them, so their
+			// label must stay legible against it on every theme.
+			await expect(page.locator('.intropage_status_pill')).toHaveCount(row ? 2 : 0);
 			for (const pill of await page.locator('.intropage_status_pill').all()) {
 				const contrast = await pill.evaluate(elementContrast);
 				expect(contrast.ratio, contrast.id).toBeGreaterThanOrEqual(4.5);

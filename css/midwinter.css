@@ -147,3 +147,28 @@ circle {
 [data-theme-color='light'] .inpa_sq.color_grey {
 	background: #737373 !important;
 }
+
+/* Panel Library status pills: dark palette, light palette keeps the common.css defaults */
+.intropage_status_pill.enabled {
+	background-color: rgba(76, 175, 121, 0.18);
+	border-color: rgba(76, 175, 121, 0.6);
+	color: #7fd1a3;
+}
+
+.intropage_status_pill.disabled {
+	background-color: rgba(161, 161, 161, 0.14);
+	border-color: rgba(161, 161, 161, 0.5);
+	color: #bdbdbd;
+}
+
+[data-theme-color='light'] .intropage_status_pill.enabled {
+	background-color: rgba(46, 125, 50, 0.16);
+	border-color: rgba(46, 125, 50, 0.55);
+	color: #1b5e20;
+}
+
+[data-theme-color='light'] .intropage_status_pill.disabled {
+	background-color: rgba(97, 97, 97, 0.16);
+	border-color: rgba(97, 97, 97, 0.5);
+	color: #424242;
+}
