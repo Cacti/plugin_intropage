@@ -128,8 +128,8 @@ for (const { theme, palette } of themes) {
 				`<div${palette ? ' class="grid_item"' : theme === 'paper-plane' ? ' class="panel_data"' : ''}><table class="cactiTable"><tr class="${row}"><td><span id="square-${color}" class="inpa_sq color_${color}"></span>Device status</td></tr></table></div>`
 			).join('') + '</div>' +
 				// The Panel Library prints its pills in form_alternate_row rows,
-				// which are always odd or even.
-				(row ? `<table class="cactiTable"><tr class="${row} tableRow selectable"><td>` +
+				// which are always odd or, as it passes $light, even-alternate.
+				(row ? `<table class="cactiTable"><tr class="${row === 'even' ? 'even-alternate' : row} tableRow selectable"><td>` +
 				`<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span><span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span>` +
 				'</td></tr></table>' : ''));
 			await preparePalette(page, palette);
