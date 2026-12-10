@@ -98,6 +98,27 @@ test('bundled card widget stylesheet lays out every chart widget', async ({ page
 	await expect(page.locator('.ccTile .ccTileValue')).toHaveCSS('color', 'rgb(204, 0, 0)');
 });
 
+// Most Cacti cores do not ship the Sentinel theme, so check the plugin's
+// Sentinel pill rules on their own against the Sentinel surface colour.
+test('sentinel status pills stay legible and follow the theme tokens', async ({ page }) => {
+	await page.setContent('<!DOCTYPE html><body style="background-color: #111a2b">' +
+		'<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span>' +
+		'<span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span></body>');
+	for (const file of ['css/common.css', 'css/sentinel.css']) await installCss(page, resolve(root, file));
+	await expect(page.locator('#pill-enabled')).toHaveCSS('color', 'rgb(74, 222, 128)');
+	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(154, 167, 184)');
+	for (const pill of await page.locator('.intropage_status_pill').all()) {
+		const contrast = await pill.evaluate(elementContrast);
+		expect(contrast.ratio, contrast.id).toBeGreaterThanOrEqual(4.5);
+	}
+	await page.locator('body').evaluate(body => {
+		body.style.setProperty('--sentinel-ok', '#22c55e');
+		body.style.setProperty('--sentinel-text-muted', '#cbd5e1');
+	});
+	await expect(page.locator('#pill-enabled')).toHaveCSS('color', 'rgb(34, 197, 94)');
+	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(203, 213, 225)');
+});
+
 for (const { theme, palette } of themes) {
 	for (const row of ['odd', 'even', '']) {
 		test(`${theme}${palette ? ' ' + palette : ''} severity indicators contrast with titlebars and ${row || 'white'} rows`, async ({ page }) => {
