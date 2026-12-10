@@ -94,6 +94,19 @@
 	height: 28px;
 }
 
+/* Panel Library status pills: match the core Deepness .deviceStatus pills */
+.intropage_status_pill.enabled {
+	background-color: rgba(24, 185, 129, 0.15);
+	border-color: rgba(24, 185, 129, 0.55);
+	color: #3dd9a1;
+}
+
+.intropage_status_pill.disabled {
+	background-color: rgba(161, 161, 161, 0.12);
+	border-color: rgba(161, 161, 161, 0.45);
+	color: #b8b8b8;
+}
+
 /* billboard.js charts: repaint onto the Deepness palette (in-plugin for now; to migrate into the base theme) */
 .bb path,
 .bb line {

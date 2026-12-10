@@ -214,26 +214,34 @@
 	color: black !important;
 }
 
-/* Enabled/Disabled status pills on the Panel Library page */
+/*
+ * Enabled/Disabled status pills on the Panel Library page. Shape and colors
+ * follow the core .deviceStatus pills (Up / Disabled); theme files override
+ * the colors for dark palettes.
+ */
 .intropage_status_pill {
 	display: inline-block;
-	min-width: 72px;
-	padding: 2px 10px;
+	min-width: 64px;
+	padding: 1px 9px;
+	border: 1px solid transparent;
 	border-radius: 10px;
-	font-size: 0.85em;
-	font-weight: bold;
-	line-height: 1.5;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 16px;
 	text-align: center;
+	white-space: nowrap;
 }
 
 .intropage_status_pill.enabled {
-	background: rgba(148,179,107,1);
-	color: #000;
+	background-color: rgba(46, 125, 50, 0.16);
+	border-color: rgba(46, 125, 50, 0.55);
+	color: #1b5e20;
 }
 
 .intropage_status_pill.disabled {
-	background: #cc0000;
-	color: #fff;
+	background-color: rgba(97, 97, 97, 0.16);
+	border-color: rgba(97, 97, 97, 0.5);
+	color: #424242;
 }
 
 #intropage_main .fa,
