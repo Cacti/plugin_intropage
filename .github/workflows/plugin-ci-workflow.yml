@@ -68,7 +68,7 @@ jobs:
         ref: 88a8ad040979edd943774a0e338469b764d46a23
         persist-credentials: false
         path: cacti
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: '22'
     - name: Install locked browser tooling
@@ -149,7 +149,7 @@ jobs:
         fetch-depth: 0
 
     - name: Install PHP ${{ matrix.php }}
-      uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # main (PHP 8.6 stable; after 2.40.0)
+      uses: shivammathur/setup-php@5ce7e2e576dd15b63ab967b972e95cf477a3a6a0 # main (PHP 8.6 stable; after 2.40.0)
       with:
         php-version: ${{ matrix.php }}
         tools: composer:2.10.3
