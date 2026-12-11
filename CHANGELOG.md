@@ -8,6 +8,7 @@
 * issue: Make the Midwinter light dashboard tabs and breadcrumb legible on Cacti 1.2.x; the selected tab showed near-black text on a dark tab and the links were a pale blue on white
 * issue: Record the Boost History memory trend as the summed size of every Boost table, and zero while Boost is renaming its tables, and draw older empty samples as zero; an empty sample stopped the poller with a TypeError and Cacti disabled the plugin
 * issue: Fall back to the one hour default when the Important Period setting was never saved; the empty value broke the host alert SQL, stopped the poller with a TypeError and Cacti disabled the plugin
+* issue: Escape the log lines shown in the Analyze Cacti Log Details view
 * feature#493: Add the Network Command panels - Network Availability and Average Latency with trend sparklines over the dashboard timespan, Active Incidents (read from breached thresholds when Thold is enabled, or from device status, chosen by the new Incident Source setting), Monitored Devices, a Site Map of Cacti sites drawn on a built-in world outline with no external requests, Degraded Devices and Data Collector Status - and an Actions entry that adds them as a "Network Command" dashboard
 * feature#493: Let plugins draw links between sites on the Site Map through the `intropage_site_map_arcs` hook
 * feature#493: Let the Site Map show the extent of the sites or one country with its neighbours' borders, chosen by the new Site Map Area setting, from bundled Natural Earth country outlines
