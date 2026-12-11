@@ -769,6 +769,13 @@ function intropage_actions(): void {
 			break;
 		case 'favgraph':
 			if (get_filter_request_var('graph_id')) {
+				// Only graphs the user may view can become favourites.
+				if (!is_graph_allowed((int) get_request_var('graph_id'), (int) $_SESSION['sess_user_id'])) {
+					raise_message('custom_error', __('You do not have permission to view this graph', 'intropage'), MESSAGE_LEVEL_ERROR);
+
+					break;
+				}
+
 				// already fav?
 
 				$exists = db_fetch_cell_prepared('SELECT COUNT(*)
@@ -2195,7 +2202,9 @@ function update_registered_panels(array $panels): void {
  *                                graph's display timespan.
  *
  * @return array|null The rendered panel result ('name', 'alarm',
- *                    'data'), or null if $fav_graph_id is not set.
+ *                    'data'), a placeholder without the graph title
+ *                    when the session user may not view the graph, or
+ *                    null if $fav_graph_id is not set.
  *
  * @global array $config           Cacti global configuration array;
  *                                 used to build the graph image URL and
@@ -2217,6 +2226,15 @@ function intropage_favourite_graph(int $fav_graph_id, int $fav_graph_timespan) {
 	}
 
 	if (!empty($fav_graph_id)) {
+		// Re-check on every render: graph permissions can change after the favourite was added.
+		if (!is_graph_allowed($fav_graph_id, (int) $_SESSION['sess_user_id'])) {
+			return [
+				'name'  => __('Favorite Graph', 'intropage'),
+				'alarm' => 'grey',
+				'data'  => __('You do not have permission to view this graph', 'intropage'),
+			];
+		}
+
 		$result = [
 			'name'   => '', // we don't need name here
 			'alarm'  => 'grey',

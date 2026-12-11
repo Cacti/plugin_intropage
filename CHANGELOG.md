@@ -2,16 +2,17 @@
 
 --- develop ---
 
+* feature: Add an Emerald theme stylesheet (css/emerald.css) that matches the Emerald core theme's www.cacti.net palette
 * issue: Render a system panel as user 0, the same as the poller, when a dashboard view renders it for a filter or for the dashboard's own height (and on a forced reload); the result is cached and shown to every viewer, so it ran in the session of whichever viewer rendered it first. The viewer's per-user session caches (realms, user settings, tree and simple permissions) are set aside while it renders, so it gets user 0's realms and settings too, and the viewer's session is restored afterwards, also when the panel fails. Creating the Network Command dashboard and changing the timespan no longer render system panels in the viewer's session; the poller keeps them current
 * issue: Drop the cached renders of a user's panels when the user picks another timespan, so resized or filtered trend charts follow the new timespan at once instead of when the cache expires
 * issue: Reuse cached renders of resized or filtered chart panels within their refresh interval; charts were forced to re-render on every load and auto refresh, which skipped the render cache but still rewrote it each time
-
 * issue#492: Read the Bottom Availability alarm levels in their stored yellow/red order; devices between the two levels were shown red and devices below both levels yellow
 * issue#493: Register panels added to the library after install on upgrade and at the next poll, so they can be added to a dashboard without a manual library refresh
 * issue#503: Style the Panel Library Enabled/Disabled pills like the core device status pills, with per-theme colors for Deepness, Dark, Midwinter, Sentinel and Sunrise, and show Disabled in grey rather than red
 * issue: Make the Midwinter light dashboard tabs and breadcrumb legible on Cacti 1.2.x; the selected tab showed near-black text on a dark tab and the links were a pale blue on white
 * issue: Record the Boost History memory trend as the summed size of every Boost table, and zero while Boost is renaming its tables, and draw older empty samples as zero; an empty sample stopped the poller with a TypeError and Cacti disabled the plugin
 * issue: Fall back to the one hour default when the Important Period setting was never saved; the empty value broke the host alert SQL, stopped the poller with a TypeError and Cacti disabled the plugin
+* issue: Escape the log lines shown in the Analyze Cacti Log Details view
 * feature#493: Add the Network Command panels - Network Availability and Average Latency with trend sparklines over the dashboard timespan, Active Incidents (read from breached thresholds when Thold is enabled, or from device status, chosen by the new Incident Source setting), Monitored Devices, a Site Map of Cacti sites drawn on a built-in world outline with no external requests, Degraded Devices and Data Collector Status - and an Actions entry that adds them as a "Network Command" dashboard
 * feature#493: Let plugins draw links between sites on the Site Map through the `intropage_site_map_arcs` hook
 * feature#493: Let the Site Map show the extent of the sites or one country with its neighbours' borders, chosen by the new Site Map Area setting, from bundled Natural Earth country outlines

@@ -1411,7 +1411,7 @@ function analyse_log_detail(): array {
 					}
 				}
 
-				$panel['detail'] .= '<tr><td class="inpa_loglines"><span class="inpa_sq color_' . $color . '"></span>' . $line . '</td></tr>';
+				$panel['detail'] .= '<tr><td class="inpa_loglines"><span class="inpa_sq color_' . $color . '"></span>' . html_escape($line) . '</td></tr>';
 			}
 
 			$count++;
