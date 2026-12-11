@@ -52,7 +52,7 @@
 
 .color_red,
 .color_red i {
-	color: var(--dp-text) !important;
+	color: #ffffff !important;
 }
 
 .color_yellow {
@@ -105,40 +105,4 @@
 	background-color: rgba(161, 161, 161, 0.12);
 	border-color: rgba(161, 161, 161, 0.45);
 	color: #b8b8b8;
-}
-
-/* billboard.js charts: repaint onto the Emerald palette (in-plugin for now; to migrate into the base theme) */
-.bb path,
-.bb line {
-	fill: none;
-	stroke: var(--dp-text-muted);
-}
-
-.bb text,
-.bb-axis text,
-.bb-legend text {
-	fill: var(--dp-text);
-}
-
-.bb-grid line {
-	stroke: var(--dp-grid);
-}
-
-.bb-grid text {
-	fill: var(--dp-text-muted);
-}
-
-.bb-chart-arc path,
-.bb-chart-arc rect {
-	stroke: var(--dp-panel);
-}
-
-.bb-chart-arc text,
-.bb-chart-arcs .bb-needle {
-	fill: var(--dp-text);
-}
-
-.bb-tooltip {
-	background-color: var(--dp-panel-alt);
-	color: var(--dp-text);
 }
