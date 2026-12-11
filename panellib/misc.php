@@ -373,11 +373,7 @@ function webseer($panel, $user_id): void {
 	$panel['alarm'] = 'grey';
 
 	$lines            = get_panel_lines_count($panel['height'], $user_id);
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period($user_id);
 
 	if (!api_plugin_is_enabled('webseer')) {
 		$panel['alarm']  = 'yellow';
@@ -458,11 +454,7 @@ function webseer($panel, $user_id): void {
 function webseer_detail(): array {
 	global $config, $log;
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 
 	$panel = [
 		'name'   => __('Webseer Plugin - Details', 'intropage'),
@@ -542,11 +534,7 @@ function servcheck($panel, $user_id): void {
 
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period($user_id);
 
 	if (!api_plugin_is_enabled('servcheck')) {
 		$panel['alarm']  = 'yellow';
@@ -657,11 +645,7 @@ function servcheck($panel, $user_id): void {
 function servcheck_detail(): array {
 	global $config, $log;
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 
 	$panel = [
 		'name'   => __('Servcheck Plugin - Details', 'intropage'),

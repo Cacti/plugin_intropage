@@ -3263,3 +3263,30 @@ function intropage_get_lines(int $user_id): int {
 
 	return (int) $lines;
 }
+
+/**
+ * Reads a user's Important Period setting, the window in seconds within
+ * which panel events are highlighted. The poller has no declared-default
+ * fallback for read_config_option(), so an unsaved or invalid value falls
+ * back to the declared default of one hour. 'Disabled' (-1) returns the
+ * current Unix time, a window that reaches back to the epoch.
+ *
+ * @param int $user_id The user id to resolve the setting for.
+ *
+ * @return int The important period in seconds, always positive.
+ */
+function intropage_get_important_period(int $user_id): int {
+	$period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
+
+	if (!is_numeric($period)) {
+		return 3600;
+	}
+
+	$period = (int) $period;
+
+	if ($period == -1) {
+		return time();
+	}
+
+	return $period > 0 ? $period : 3600;
+}
