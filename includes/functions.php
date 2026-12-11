@@ -302,12 +302,14 @@ function intropage_resize_placement($panel_id, $user_id, $dashboard_id, bool $gr
 		AND dashboard_id = ?',
 		[$steps[$step], $user_id, $panel_id, $dashboard_id]);
 
-	$placements = (int) db_fetch_cell_prepared('SELECT COUNT(*)
+	// Only when the caller's placement on this dashboard is the row's only one.
+	$placements = db_fetch_row_prepared('SELECT COUNT(*) AS total,
+		SUM(user_id = ? AND dashboard_id = ?) AS own
 		FROM plugin_intropage_panel_dashboard
 		WHERE panel_id = ?',
-		[$panel_id]);
+		[$user_id, $dashboard_id, $panel_id]);
 
-	if ($placements === 1) {
+	if (is_array($placements) && (int) ($placements['total'] ?? 0) === 1 && (int) ($placements['own'] ?? 0) === 1) {
 		db_execute_prepared('UPDATE plugin_intropage_panel_data
 			SET height = ?
 			WHERE id = ?

@@ -22,7 +22,7 @@ require_once __DIR__ . '/../../includes/database.php';
  *
  * @param array $data       panel data row id => height
  * @param array $placements "row:dashboard" => height (null inherits)
- * @param array $counts     panel data row id => number of placements (default 2)
+ * @param array $counts     panel data row id => ['total' => placements, 'own' => the caller's on the dashboard] (default 2 and 1)
  */
 function intropage_layout_fixture(array $data, array $placements = [], array $counts = []): void {
 	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use ($data, $placements, $counts) {
@@ -34,8 +34,8 @@ function intropage_layout_fixture(array $data, array $placements = [], array $co
 			return $placements["$row:$dashboard_id"] ?? $data[$row] ?? null;
 		}
 
-		if (strpos($sql, 'SELECT COUNT(*)') !== false && strpos($sql, 'FROM plugin_intropage_panel_dashboard') !== false) {
-			return (string) ($counts[$params[0]] ?? 2);
+		if (strpos($sql, 'SELECT COUNT(*) AS total') !== false) {
+			return $counts[$params[2]] ?? ['total' => '2', 'own' => '1'];
 		}
 
 		if (strpos($sql, 'SELECT panel_id') !== false && strpos($sql, 'FROM plugin_intropage_panel_data') !== false) {
@@ -119,7 +119,7 @@ describe('resizing a panel', function () {
 	});
 
 	it('moves the panel data height along when this is its only placement', function () {
-		intropage_layout_fixture([7 => 'double'], [], [7 => 1]);
+		intropage_layout_fixture([7 => 'double'], [], [7 => ['total' => '1', 'own' => '1']]);
 
 		intropage_resize_placement(7, 41, 2, false);
 
@@ -128,6 +128,18 @@ describe('resizing a panel', function () {
 		expect($data)->toHaveCount(1)
 			->and($data[0]['params'])->toBe(['normal', 7, 41])
 			->and($data[0]['sql'])->toContain('AND user_id IN (0, ?)');
+
+		$count = array_values(array_filter($GLOBALS['__test_layout_queries'], fn ($query) => strpos($query['sql'], 'COUNT(*) AS total') !== false));
+
+		expect($count[0]['params'])->toBe([41, 2, 7]);
+	});
+
+	it('leaves the panel data height alone when the only placement is not the caller\'s', function () {
+		intropage_layout_fixture([7 => 'double'], [], [7 => ['total' => '1', 'own' => '0']]);
+
+		intropage_resize_placement(7, 41, 2, false);
+
+		expect(intropage_layout_writes('UPDATE plugin_intropage_panel_data'))->toBe([]);
 	});
 
 	it('resizes on the posted dashboard', function () {
