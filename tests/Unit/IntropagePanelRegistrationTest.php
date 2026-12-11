@@ -102,10 +102,10 @@ it('rejects a non-array request_vars attribute', function () {
 	expect($errors)->toContain("The 'request_vars' attribute must be an array of variable definitions.");
 });
 
-it('lists the five supported request variable types', function () {
+it('lists the six supported request variable types', function () {
 	$types = intropage_registration_request_var_types();
 
-	expect(array_keys($types))->toBe(array('integer', 'numeric', 'boolean', 'alphanumeric', 'string'));
+	expect(array_keys($types))->toBe(array('integer', 'numeric', 'boolean', 'alphanumeric', 'string', 'numeric_list'));
 });
 
 it('exposes a default for every documented attribute', function () {

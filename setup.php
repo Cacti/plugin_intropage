@@ -668,10 +668,14 @@ function intropage_remove_panel(string $panel_id): bool {
  * @return void
  */
 function intropage_user_remove($user_id): void {
+	include_once(__DIR__ . '/includes/filters.php');
+
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_data WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM settings_user WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_user_auth WHERE user_id = ?', [$user_id]);
+
+	intropage_delete_dashboard_filters((int) $user_id);
 }
 
 /**
