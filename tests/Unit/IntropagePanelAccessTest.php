@@ -142,7 +142,7 @@ describe('adding a panel', function () {
 		$inserts = intropage_access_inserts();
 
 		expect($inserts)->toHaveCount(1);
-		expect($inserts[0]['params'])->toBe(['8', 105, '1']);
+		expect($inserts[0]['params'])->toBe(['8', 105, '1', null, null, '8']);
 	});
 
 	it('refuses to create a panel by name without permission', function () {

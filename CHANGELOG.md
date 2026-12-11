@@ -21,6 +21,10 @@
 * issue: Seed a newly published registered panel as due, so the next poll fills it instead of showing "No Data Present" for a full refresh interval
 * feature: Add a panel without reloading the dashboard: only the new card is appended and loaded, and the filter bar and the Panels menu refresh on their own (also after removing a panel), with a full reload as the fallback
 * issue: Store rendered panel data as MEDIUMTEXT so larger panels are no longer truncated
+* issue: Show a panel's content at the height it has on the dashboard being viewed; a panel resized on one dashboard kept the rows rendered for the stored height (by the poller or another dashboard), so a panel set to normal showed double-height content. When the heights differ the panel is now rendered live without storing the result, and a resize of a panel's only placement also updates the stored height
+* feature: Reuse a panel render made for a dashboard's own height or an active filter until the panel's refresh interval has passed (new table `plugin_intropage_panel_render_cache`, keyed by panel, height and filter values), so costly panels no longer run on every reload and auto-refresh of each viewer; a forced reload still renders anew
+* issue: Keep a panel's card in place when its up/down height arrow is used; the resize hook resolved with the reloaded header and body, which the Card API took as replacement markup for the whole card, so the card was replaced by the bare fragment until the page was reloaded
+* feature: Keep a separate layout on every dashboard: the order and height of a panel are stored on its dashboard placement (new nullable `height` column on `plugin_intropage_panel_dashboard`, seeded from the panel data on upgrade), so moving or resizing a panel no longer changes the other dashboards that show it; new placements start from the panel's default order and height, and "Use shared dashboard" copies the shared order and heights
 
 --- 5.0 ---
 

@@ -494,6 +494,34 @@ describe('passing filter values to panels', function () {
 			->and($GLOBALS['intropage_transient_results'])->toBe([]);
 	});
 
+	it('renders a filtered panel at the height it has on the dashboard', function () {
+		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '2']];
+
+		$panel = ['id' => 3, 'panel_id' => 'list_panel', 'height' => 'double', 'last' => time(), 'refresh' => 300];
+
+		$data = intropage_panel_view_data('intropage_filter_test_update', $panel, 0, false, 7, 1, 'normal');
+
+		expect($GLOBALS['__flt_calls'][0]['height'])->toBe('normal')
+			->and($GLOBALS['__flt_calls'][0]['transient'])->toBeTrue()
+			->and($data['data'])->toBe('rendered {"site":[2]}')
+			->and($data['filtered'])->toBe('Filtered by Site: Prague')
+			->and(intropage_filter_writes('UPDATE plugin_intropage_panel_data'))->toBe([]);
+	});
+
+	it('serves the stored result when an unfiltered panel rendered at another height saves nothing', function () {
+		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '-1']];
+
+		$panel = ['id' => 3, 'panel_id' => 'list_panel', 'height' => 'double', 'last' => time(), 'refresh' => 300];
+
+		$data = intropage_panel_view_data('intropage_filter_test_silent', $panel, 0, false, 7, 1, 'normal');
+
+		expect($GLOBALS['__flt_calls'][0]['vars'])->toBe(['site' => [-1]])
+			->and($GLOBALS['__flt_calls'][0]['height'])->toBe('normal')
+			->and($GLOBALS['__flt_calls'][0]['transient'])->toBeTrue()
+			->and($data['data'])->toBe('stored data')
+			->and($data)->not->toHaveKey('filtered');
+	});
+
 	it('shows no data rather than the unfiltered stored result when a filtered panel saves nothing', function () {
 		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '2']];
 

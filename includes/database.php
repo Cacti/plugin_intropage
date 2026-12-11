@@ -43,6 +43,30 @@ function intropage_drop_database(): void {
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_user_group_auth');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_panel_registration');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_dashboard_filter');
+	db_execute('DROP TABLE IF EXISTS plugin_intropage_panel_render_cache');
+}
+
+/**
+ * Creates the plugin_intropage_panel_render_cache table, which keeps transient
+ * panel renders (at a dashboard's own height or with an active filter) per
+ * panel data row, height and filter values, so a reload within the panel's
+ * refresh interval reuses the render. A no-op when the table exists, so the
+ * install and the upgrade path both call it.
+ *
+ * @return void
+ */
+function intropage_create_panel_render_cache_table(): void {
+	$data              = [];
+	$data['columns'][] = ['name' => 'panel_data_id', 'type' => 'int(11)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'height', 'type' => 'varchar(10)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'vars_hash', 'type' => 'char(64)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'data', 'type' => 'mediumtext', 'NULL' => true];
+	$data['columns'][] = ['name' => 'alarm', 'type' => 'varchar(10)', 'NULL' => false, 'default' => 'grey'];
+	$data['columns'][] = ['name' => 'rendered_at', 'type' => 'timestamp', 'NULL' => false, 'default' => 'CURRENT_TIMESTAMP'];
+	$data['type']      = 'InnoDB';
+	$data['primary']   = 'panel_data_id`, `height`, `vars_hash';
+	$data['comment']   = 'Transient panel renders per height and filter values';
+	api_plugin_db_table_create('intropage', 'plugin_intropage_panel_render_cache', $data);
 }
 
 /**
@@ -123,6 +147,41 @@ function intropage_create_panel_registration_table(): void {
 }
 
 /**
+ * Describes the per-dashboard height column of
+ * plugin_intropage_panel_dashboard. NULL means the placement inherits the
+ * height stored on the panel's plugin_intropage_panel_data row.
+ *
+ * @return array The column definition for the plugin table API.
+ */
+function intropage_placement_height_column(): array {
+	return ['name' => 'height', 'type' => "enum('normal','double','triple')", 'NULL' => true];
+}
+
+/**
+ * Upgrade step for per-dashboard layouts: adds the height column to
+ * plugin_intropage_panel_dashboard and seeds every existing placement with
+ * the height of its panel data row, and with the panel's priority where the
+ * placement was never ordered. Placements already ordered keep their order.
+ * A no-op once the column exists.
+ *
+ * @return void
+ */
+function intropage_upgrade_layouts_per_dashboard(): void {
+	if (!db_table_exists('plugin_intropage_panel_dashboard') || db_column_exists('plugin_intropage_panel_dashboard', 'height')) {
+		return;
+	}
+
+	api_plugin_db_add_column('intropage', 'plugin_intropage_panel_dashboard', ['name' => 'priority', 'type' => 'int(11)', 'NULL' => false, 'default' => 0]);
+	api_plugin_db_add_column('intropage', 'plugin_intropage_panel_dashboard', intropage_placement_height_column());
+
+	db_execute('UPDATE plugin_intropage_panel_dashboard AS pda
+		INNER JOIN plugin_intropage_panel_data AS pd
+		ON pd.id = pda.panel_id
+		SET pda.height = pd.height,
+		pda.priority = IF(IFNULL(pda.priority, 0) = 0, pd.priority, pda.priority)');
+}
+
+/**
  * Creates (if not already present) all of this plugin's database
  * tables (trends, panel definitions/data/dashboard associations, user
  * and user-group authorization, dashboard). Called from setup.php's
@@ -186,6 +245,7 @@ function intropage_initialize_database(): void {
 	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'dashboard_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'priority', 'type' => 'int(11)', 'NULL' => false, 'default' => 0];
+	$data['columns'][] = intropage_placement_height_column();
 	$data['type']      = 'InnoDB';
 	$data['primary']   = 'panel_id`, `user_id`, `dashboard_id';
 	$data['comment']   = 'panel x dashboard dependency';
@@ -273,6 +333,7 @@ function intropage_initialize_database(): void {
 
 	intropage_create_panel_registration_table();
 	intropage_create_dashboard_filter_table();
+	intropage_create_panel_render_cache_table();
 
 	// Seed the registration catalog with the built-in panellib panels so the
 	// Panel Library management page and source prefixes work before the first
@@ -515,5 +576,15 @@ function intropage_upgrade_database(): void {
 		update_registered_panels($panels);
 
 		api_plugin_register_hook('intropage', 'page_head', 'intropage_page_head', 'setup.php', true);
+	}
+
+	// Runs after the version steps, which add the panel data height it copies.
+	// Self-guarded rather than tied to a version, so installs already recorded
+	// at the current version also gain per-dashboard layouts.
+	intropage_upgrade_layouts_per_dashboard();
+
+	// Cache of transient renders: its own self-guarded step.
+	if (!db_table_exists('plugin_intropage_panel_render_cache')) {
+		intropage_create_panel_render_cache_table();
 	}
 }
