@@ -16,6 +16,7 @@
 * feature: Show a Site multi-select in the toolbar of a dashboard holding a registered panel that declares the `site` request variable, save the selection per user and dashboard without a Save button, and pass it to the panel's update function as `$panel['vars']`; a filtered panel is rendered for the viewer without storing the result and shows a funnel glyph listing the selected sites
 * feature: Add the `numeric_list` request-variable type for registered panels, validated like Cacti's numeric lists and returned as a list of integers
 * issue: Publish, at the next poll, panels a plugin registered during its own install, before its plugin_config row existed
+* issue: Seed a newly published registered panel as due, so the next poll fills it instead of showing "No Data Present" for a full refresh interval
 * issue: Store rendered panel data as MEDIUMTEXT so larger panels are no longer truncated
 
 --- 5.0 ---

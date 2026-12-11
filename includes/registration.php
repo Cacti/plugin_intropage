@@ -764,11 +764,13 @@ function intropage_apply_panel_registration(string $panel_id): void {
 		AND user_id = ?',
 		[$panel_id, $owner]);
 
+	// Seed last_update one refresh interval in the past so the poller treats
+	// the new row as due on its next run instead of after a full interval.
 	if ($exists == 0) {
 		db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-			(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height)
-			VALUES (?, ?, ?, ?, ?, ?, ?)',
-			[$panel_id, $owner, $row['priority'], $row['alarm'], $row['refresh'], $row['trefresh'], $row['height']]);
+			(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height, last_update)
+			VALUES (?, ?, ?, ?, ?, ?, ?, DATE_SUB(NOW(), INTERVAL ? SECOND))',
+			[$panel_id, $owner, $row['priority'], $row['alarm'], $row['refresh'], $row['trefresh'], $row['height'], (int) $row['refresh'] + 1]);
 	}
 
 	intropage_registration_grant_admin($panel_id);

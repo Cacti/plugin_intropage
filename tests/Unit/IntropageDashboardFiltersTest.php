@@ -501,6 +501,26 @@ describe('registration robustness', function () {
 			->and($GLOBALS['__test_cacti_log'][0])->toContain('Published panel registration "late_panel" of plugin "late"');
 	});
 
+	it('seeds a published panel as due on the next poller run at both levels', function () {
+		foreach ([0, 1] as $level) {
+			$GLOBALS['__test_db_calls']       = [];
+			$GLOBALS['__flt']['registration'] = [
+				'panel_id'     => 'late_panel', 'plugin' => 'late', 'name' => 'Late', 'description' => '', 'class' => '',
+				'level'        => $level, 'priority' => 50, 'alarm' => 'grey', 'width' => 'quarter-panel', 'height' => 'normal',
+				'height_fixed' => 0, 'force' => 1, 'requires' => 'late', 'include_file' => '', 'update_func' => 'late_update',
+				'details_func' => '', 'trends_func' => '', 'refresh' => 300, 'trefresh' => 300, 'request_vars' => '[]', 'enabled' => 1,
+			];
+
+			intropage_apply_panel_registration('late_panel');
+
+			$seed = intropage_filter_writes('INSERT INTO plugin_intropage_panel_data');
+
+			expect($seed)->toHaveCount(1)
+				->and(preg_replace('/\s+/', ' ', $seed[0]['sql']))->toContain('height, last_update) VALUES (?, ?, ?, ?, ?, ?, ?, DATE_SUB(NOW(), INTERVAL ? SECOND))')
+				->and(end($seed[0]['params']))->toBe(301);
+		}
+	});
+
 	it('selects only enabled third-party registrations without a definition', function () {
 		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
 			$GLOBALS['__flt_sql'][] = $sql;
