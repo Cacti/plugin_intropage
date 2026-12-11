@@ -58,7 +58,78 @@ function intropage_registration_request_var_types(): array {
 		'boolean'      => 'Boolean (1/0, true/false, on/off, yes/no).',
 		'alphanumeric' => 'ASCII letters and digits only (^[A-Za-z0-9]+$).',
 		'string'       => 'Free text, control characters and HTML tags stripped.',
+		'numeric_list' => "Comma separated list of numbers, validated like Cacti's FILTER_VALIDATE_IS_NUMERIC_LIST; returned as a list of integers.",
 	];
+}
+
+/**
+ * Parses a list of numbers given as a comma separated string or as an array
+ * of scalars. Like Cacti's FILTER_VALIDATE_IS_NUMERIC_LIST, empty pieces are
+ * skipped and every other piece must pass is_numeric(). The numbers are cast
+ * to integers and duplicates are dropped, keeping the first occurrence.
+ *
+ * @param mixed $value The comma separated string or array of scalars.
+ *
+ * @return array|null The list of integers, or null when any piece is not
+ *                    numeric or the value is neither a scalar nor an array.
+ */
+function intropage_parse_numeric_list($value): ?array {
+	if (is_array($value)) {
+		$pieces = [];
+
+		foreach ($value as $piece) {
+			if (!is_scalar($piece)) {
+				return null;
+			}
+
+			$pieces[] = (string) $piece;
+		}
+	} elseif (is_scalar($value)) {
+		$pieces = explode(',', (string) $value);
+	} else {
+		return null;
+	}
+
+	$list = [];
+
+	foreach ($pieces as $piece) {
+		if ($piece === '') {
+			continue;
+		}
+
+		if (!is_numeric($piece)) {
+			return null;
+		}
+
+		$number = (int) $piece;
+
+		if (!in_array($number, $list, true)) {
+			$list[] = $number;
+		}
+	}
+
+	return $list;
+}
+
+/**
+ * Normalizes a numeric_list request-variable value: a valid, non-empty list
+ * is returned as integers; an empty or invalid value falls back to the
+ * declared default, which is normalized the same way (an invalid default
+ * yields an empty list).
+ *
+ * @param mixed $value   The raw value (comma separated string or array).
+ * @param mixed $default The declared default value.
+ *
+ * @return array<int> The list of integers.
+ */
+function intropage_numeric_list_value($value, $default): array {
+	$list = intropage_parse_numeric_list($value);
+
+	if ($list === null || !cacti_sizeof($list)) {
+		$list = intropage_parse_numeric_list($default);
+	}
+
+	return $list ?? [];
 }
 
 /**
@@ -693,11 +764,13 @@ function intropage_apply_panel_registration(string $panel_id): void {
 		AND user_id = ?',
 		[$panel_id, $owner]);
 
+	// Seed last_update one refresh interval in the past so the poller treats
+	// the new row as due on its next run instead of after a full interval.
 	if ($exists == 0) {
 		db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-			(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height)
-			VALUES (?, ?, ?, ?, ?, ?, ?)',
-			[$panel_id, $owner, $row['priority'], $row['alarm'], $row['refresh'], $row['trefresh'], $row['height']]);
+			(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height, last_update)
+			VALUES (?, ?, ?, ?, ?, ?, ?, DATE_SUB(NOW(), INTERVAL ? SECOND))',
+			[$panel_id, $owner, $row['priority'], $row['alarm'], $row['refresh'], $row['trefresh'], $row['height'], (int) $row['refresh'] + 1]);
 	}
 
 	intropage_registration_grant_admin($panel_id);
@@ -853,6 +926,77 @@ function intropage_prune_stale_registrations(): int {
 }
 
 /**
+ * Publishes every enabled third-party registration whose plugin is present
+ * but that has no panel definition row yet. A plugin that registers its panels
+ * from its own install hook does so before Cacti writes its plugin_config row,
+ * so intropage_register_panel() stores the registration without publishing
+ * it; the poller calls this to publish such registrations on its next cycle.
+ *
+ * @return int The number of registrations published.
+ */
+function intropage_publish_pending_registrations(): int {
+	if (!db_table_exists('plugin_intropage_panel_registration')) {
+		return 0;
+	}
+
+	$pending = db_fetch_assoc("SELECT r.panel_id, r.plugin
+		FROM plugin_intropage_panel_registration AS r
+		INNER JOIN plugin_config AS p
+		ON p.directory = r.plugin
+		LEFT JOIN plugin_intropage_panel_definition AS d
+		ON d.panel_id = r.panel_id
+		WHERE r.enabled = 1
+		AND r.plugin != 'intropage'
+		AND d.panel_id IS NULL");
+
+	if (!cacti_sizeof($pending)) {
+		return 0;
+	}
+
+	foreach ($pending as $row) {
+		intropage_apply_panel_registration($row['panel_id']);
+
+		cacti_log(sprintf('INTROPAGE: Published panel registration "%s" of plugin "%s".', $row['panel_id'], $row['plugin']), false, 'INTROPAGE');
+	}
+
+	intropage_registration_reset_cache();
+
+	return cacti_sizeof($pending);
+}
+
+/**
+ * Returns (and request-caches) the request variables every registration
+ * declares, keyed by panel id. Registrations that declare none are left out.
+ *
+ * @return array Map of panel_id => list of request-variable definitions.
+ */
+function intropage_registration_request_vars(): array {
+	if (!isset($GLOBALS['intropage_request_var_map'])) {
+		$map = [];
+
+		if (db_table_exists('plugin_intropage_panel_registration')) {
+			$rows = db_fetch_assoc("SELECT panel_id, request_vars
+				FROM plugin_intropage_panel_registration
+				WHERE enabled = 1
+				AND request_vars IS NOT NULL
+				AND request_vars NOT IN ('', '[]')");
+
+			foreach ($rows as $row) {
+				$vars = json_decode((string) $row['request_vars'], true);
+
+				if (is_array($vars) && cacti_sizeof($vars)) {
+					$map[$row['panel_id']] = $vars;
+				}
+			}
+		}
+
+		$GLOBALS['intropage_request_var_map'] = $map;
+	}
+
+	return $GLOBALS['intropage_request_var_map'];
+}
+
+/**
  * Validates and returns the request variables a registered panel declared,
  * reading them from the current request and sanitizing each by its declared
  * type. A registered details function can call this to obtain safe inputs.
@@ -881,48 +1025,66 @@ function intropage_validate_request_vars(string $panel_id): array {
 				cacti_log(sprintf('INTROPAGE WARNING: Panel "%s" is missing required request variable "%s".', $panel_id, $name), false, 'INTROPAGE');
 			}
 
-			$result[$name] = $default;
+			$result[$name] = ($type === 'numeric_list') ? intropage_numeric_list_value(null, $default) : $default;
 			continue;
 		}
 
-		$raw = get_nfilter_request_var($name);
-
-		// Declared request variables are scalar; reject array/object input
-		// (e.g. name[]=value) rather than coercing it to the string 'Array'.
-		if (!is_scalar($raw)) {
-			$result[$name] = $default;
-			continue;
-		}
-
-		switch ($type) {
-			case 'integer':
-				$value = filter_var($raw, FILTER_VALIDATE_INT);
-				$result[$name] = ($value === false) ? $default : $value;
-				break;
-			case 'numeric':
-				$value = filter_var($raw, FILTER_VALIDATE_FLOAT);
-				$result[$name] = ($value === false) ? $default : $value;
-				break;
-			case 'boolean':
-				// FILTER_VALIDATE_BOOLEAN returns false for both a valid false
-				// and invalid input; use FILTER_NULL_ON_FAILURE so an invalid
-				// value falls back to the declared default instead of false.
-				$value = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-				$result[$name] = ($value === null) ? $default : $value;
-				break;
-			case 'alphanumeric':
-				$string        = (string) $raw;
-				$result[$name] = preg_match('/^[A-Za-z0-9]+$/', $string) ? $string : $default;
-				break;
-			case 'string':
-			default:
-				$clean = preg_replace('/[\x00-\x1F\x7F]/u', '', strip_tags((string) $raw));
-				$result[$name] = ($clean === '' && $default !== null) ? $default : $clean;
-				break;
-		}
+		$result[$name] = intropage_sanitize_request_var($type, get_nfilter_request_var($name), $default);
 	}
 
 	return $result;
+}
+
+/**
+ * Sanitizes one request-variable value by its declared type, falling back to
+ * the declared default when the value is invalid. A numeric_list value may be
+ * a comma separated string or an array of scalars and is returned as a list
+ * of integers (its default is normalized the same way); every other type is
+ * scalar, so array/object input yields the default.
+ *
+ * @param string $type    The declared type (see intropage_registration_request_var_types()).
+ * @param mixed  $raw     The raw value.
+ * @param mixed  $default The declared default value.
+ *
+ * @return mixed The sanitized value, or the default.
+ */
+function intropage_sanitize_request_var(string $type, $raw, $default) {
+	if ($type === 'numeric_list') {
+		return intropage_numeric_list_value($raw, $default);
+	}
+
+	// Declared request variables are scalar; reject array/object input
+	// (e.g. name[]=value) rather than coercing it to the string 'Array'.
+	if (!is_scalar($raw)) {
+		return $default;
+	}
+
+	switch ($type) {
+		case 'integer':
+			$value = filter_var($raw, FILTER_VALIDATE_INT);
+
+			return ($value === false) ? $default : $value;
+		case 'numeric':
+			$value = filter_var($raw, FILTER_VALIDATE_FLOAT);
+
+			return ($value === false) ? $default : $value;
+		case 'boolean':
+			// FILTER_VALIDATE_BOOLEAN returns false for both a valid false
+			// and invalid input; use FILTER_NULL_ON_FAILURE so an invalid
+			// value falls back to the declared default instead of false.
+			$value = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+			return ($value === null) ? $default : $value;
+		case 'alphanumeric':
+			$string = (string) $raw;
+
+			return preg_match('/^[A-Za-z0-9]+$/', $string) ? $string : $default;
+		case 'string':
+		default:
+			$clean = preg_replace('/[\x00-\x1F\x7F]/u', '', strip_tags((string) $raw));
+
+			return ($clean === '' && $default !== null) ? $default : $clean;
+	}
 }
 
 /**
@@ -1020,7 +1182,7 @@ function intropage_registration_remove_permissions(string $panel_id): void {
 function intropage_registration_reset_cache(): void {
 	$GLOBALS['intropage_panel_library_stale'] = true;
 
-	unset($GLOBALS['intropage_panel_sources'], $GLOBALS['intropage_disabled_panels']);
+	unset($GLOBALS['intropage_panel_sources'], $GLOBALS['intropage_disabled_panels'], $GLOBALS['intropage_request_var_map']);
 
 	if (isset($_SESSION['intropage_panel_library'])) {
 		unset($_SESSION['intropage_panel_library']);

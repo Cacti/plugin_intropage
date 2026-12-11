@@ -30,6 +30,9 @@ define('PANEL_USER',   1);
 // Third-party panel registration API (intropage_register_panel() et al.)
 include_once(__DIR__ . '/registration.php');
 
+// Dashboard filters (Site multi-select) passed to registered panels
+include_once(__DIR__ . '/filters.php');
+
 if (isset($run_from_poller)) {
 	$_SESSION['sess_user_id'] = 0;
 }
@@ -139,6 +142,14 @@ function process_page_request_variables(): void {
 
 	if (isset_request_var('intropage_addpanel')) {
 		if ($posted) {
+			if (get_nfilter_request_var('intropage_action') == 'addpanelcard') {
+				// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_add_panel_card().
+				// @codeCoverageIgnoreStart
+				print intropage_action_add_panel_card();
+				exit;
+				// @codeCoverageIgnoreEnd
+			}
+
 			intropage_action_add_panel();
 		}
 	} elseif (isset_request_var('action') && isset_request_var('save_settings')) {
@@ -146,7 +157,8 @@ function process_page_request_variables(): void {
 			intropage_action_settings();
 		}
 	} elseif (isset_request_var('intropage_action')) {
-		if ($posted || get_nfilter_request_var('intropage_action') == 'addpanelselect') {
+		// Rendering the panel select and the filter bar are read-only.
+		if ($posted || in_array(get_nfilter_request_var('intropage_action'), ['addpanelselect', 'filterbar'], true)) {
 			intropage_actions();
 		}
 	} elseif (isset_request_var('intropage_action_timespan')) {
@@ -191,11 +203,13 @@ function intropage_is_post_request(): bool {
  * plugin_intropage_panel_data row for the panel if one doesn't already
  * exist (by panel_id), then associates it with the target dashboard.
  * Called from process_page_request_variables() when the
- * 'intropage_addpanel' request variable is present.
+ * 'intropage_addpanel' request variable is present, and from
+ * intropage_action_add_panel_card().
  *
- * @return void
+ * @return int The plugin_intropage_panel_data row id placed on the
+ *             dashboard, or 0 when the panel was not added.
  */
-function intropage_action_add_panel(): void {
+function intropage_action_add_panel(): int {
 	$dashboard_id = get_filter_request_var('dashboard_id');
 
 	if (is_numeric(get_nfilter_request_var('intropage_addpanel'))) {
@@ -208,13 +222,13 @@ function intropage_action_add_panel(): void {
 			[$addpanel, $_SESSION['sess_user_id']]);
 
 		if (!is_panel_allowed((string) $panel_name)) {
-			return;
+			return 0;
 		}
 	} else {
 		$addpanel = intropage_create_panel_data((string) get_nfilter_request_var('intropage_addpanel'));
 
 		if ($addpanel === 0) {
-			return;
+			return 0;
 		}
 	}
 
@@ -223,6 +237,31 @@ function intropage_action_add_panel(): void {
 
 		// Refresh the data if allowed
 	}
+
+	return ($addpanel != '' && $dashboard_id > 0) ? (int) $addpanel : 0;
+}
+
+/**
+ * Handles intropage_action=addpanelcard: adds the panel exactly like
+ * intropage_action_add_panel() (same validation and permissions) and returns
+ * only the new card's markup, so the dashboard can append it without
+ * reloading the other panels.
+ *
+ * @return string A JSON reply: {"success":true,"id":N,"html":"<li ...>"} or
+ *                {"success":false}.
+ */
+function intropage_action_add_panel_card(): string {
+	$id = intropage_action_add_panel();
+
+	if ($id <= 0) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	ob_start();
+	intropage_create_panel($id, (int) get_filter_request_var('dashboard_id'));
+	$html = (string) ob_get_clean();
+
+	return (string) json_encode(['success' => true, 'id' => $id, 'html' => $html]);
 }
 
 /**
@@ -628,6 +667,18 @@ function intropage_actions(): void {
 		case 'addpanelselect':
 			intropage_addpanel_select(get_filter_request_var('dashboard_id'));
 			exit;
+		case 'filter':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_filter().
+			// @codeCoverageIgnoreStart
+			print intropage_action_filter((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
+		case 'filterbar':
+			// Prints the filter bar and ends the request; the markup is unit-tested via intropage_filter_bar().
+			// @codeCoverageIgnoreStart
+			print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) get_filter_request_var('dashboard_id'));
+			exit;
+			// @codeCoverageIgnoreEnd
 		case 'droppanel':
 			if (get_filter_request_var('panel_id')) {
 				db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
@@ -654,6 +705,11 @@ function intropage_actions(): void {
 				WHERE user_id = ?
 				AND dashboard_id = ?',
 					[$_SESSION['sess_user_id'], $value]);
+
+				// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+				// @codeCoverageIgnoreStart
+				intropage_delete_dashboard_filters((int) $_SESSION['sess_user_id'], (int) $value);
+				// @codeCoverageIgnoreEnd
 
 				$_SESSION['dashboard_id'] = db_fetch_cell_prepared('SELECT MIN(dashboard_id)
 				FROM plugin_intropage_dashboard
@@ -909,6 +965,11 @@ function intropage_actions(): void {
 					// through intropage_copy_dashboard_panels().
 					// @codeCoverageIgnoreStart
 					intropage_copy_dashboard_panels($value_ext, $value, $_SESSION['sess_user_id'], $new_dashboard_id);
+					// @codeCoverageIgnoreEnd
+
+					// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+					// @codeCoverageIgnoreStart
+					intropage_copy_dashboard_filters((int) $value_ext, (int) $value, (int) $_SESSION['sess_user_id'], (int) $new_dashboard_id);
 					// @codeCoverageIgnoreEnd
 
 					raise_message('dashboard_added', __('Dashboard has been added, please wait few poller cycle for data', 'intropage'), MESSAGE_LEVEL_INFO);
@@ -1260,13 +1321,21 @@ function intropage_panel_reload_button($panel_id): string {
  * @param bool       $has_details  Whether the panel exposes a details view.
  * @param bool       $force        Whether the force-reload control is shown.
  * @param bool       $height_fixed Whether the panel's height is locked.
+ * @param string     $filtered     Description of the dashboard filters the
+ *                                 panel is rendered with; when set, a
+ *                                 filtered indicator carries it as tooltip.
  *
  * @return string The <header> markup for the card.
  */
-function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed): string {
+function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, string $filtered = ''): string {
 	$h  = '<header class="ccCardHeader color_' . $alarm . '">';
 	$h .= '<button type="button" class="ccDrag" aria-label="' . __esc('Reorder panel', 'intropage') . '" title="' . __esc('Drag to reorder', 'intropage') . '"><i class="fa fa-bars"></i></button>';
 	$h .= '<h2 class="ccTitle">' . $name . '</h2>';
+
+	if ($filtered !== '') {
+		$h .= '<span class="intropage_filtered" title="' . html_escape($filtered) . '" aria-label="' . html_escape($filtered) . '"><i class="fa fa-filter"></i></span>';
+	}
+
 	$h .= '<span class="ccTools">';
 
 	if (!$height_fixed) {
@@ -1327,7 +1396,8 @@ function intropage_reload_panel(): void {
 
 	$forced_update = get_nfilter_request_var('force') == 'true' ? true : false;
 
-	$height = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], intropage_request_dashboard_id());
+	$dashboard_id = intropage_request_dashboard_id();
+	$height       = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], $dashboard_id);
 
 	$panel = db_fetch_row_prepared('SELECT *
 		FROM plugin_intropage_panel_data
@@ -1373,7 +1443,9 @@ function intropage_reload_panel(): void {
 					// executing its callback.
 					$data = ['alarm' => 'grey', 'data' => __('This panel is unavailable because its required plugin is disabled.', 'intropage')];
 				} else {
-					$data = intropage_panel_height_view_data($function, $qpanel, $user_id, $forced_update, $height);
+					// Reload or show the stored data, or render the panel for
+					// the dashboard's active filters and height without storing it.
+					$data = intropage_panel_view_data($function, $qpanel, $user_id, $forced_update, (int) $_SESSION['sess_user_id'], $dashboard_id, $height);
 				}
 				// @codeCoverageIgnoreEnd
 			} else {
@@ -1393,8 +1465,9 @@ function intropage_reload_panel(): void {
 		$force        = isset($panels[$panel['panel_id']]['force']) && $panels[$panel['panel_id']]['force'] === true;
 		$has_details  = !empty($spanel['details_func']);
 		$height_fixed = !empty($panels[$panel['panel_id']]['height_fixed']);
+		$filtered     = (string) ($data['filtered'] ?? '');
 
-		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed);
+		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, $filtered);
 
 		print "<div class='panel_data ccCardBody'>";
 		// @codeCoverageIgnoreEnd
@@ -1813,86 +1886,8 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
 		WHERE user_id > 0
 		AND user_id NOT IN (SELECT id FROM user_auth)
 		LIMIT ' . $limit);
-}
 
-// PR #512 (dashboard filters) defines the same transient buffer in
-// includes/filters.php, which functions.php loads first once both are merged;
-// the guards keep a single definition.
-if (!function_exists('intropage_transient_store')) {
-	/**
-	 * Keeps the result of a transient panel render for this request instead
-	 * of storing it. Called by save_panel_result().
-	 *
-	 * @param array $panel The panel, including 'id', 'data' and 'alarm'.
-	 *
-	 * @return void
-	 */
-	function intropage_transient_store(array $panel): void {
-		$GLOBALS['intropage_transient_results'][(int) ($panel['id'] ?? 0)] = [
-			'data'  => (string) ($panel['data'] ?? ''),
-			'alarm' => (string) ($panel['alarm'] ?? 'grey'),
-		];
-	}
-}
-
-if (!function_exists('intropage_transient_take')) {
-	/**
-	 * Returns and forgets the transient result kept for a panel data row.
-	 *
-	 * @param int $id The panel data row id.
-	 *
-	 * @return array|null The 'data' and 'alarm' kept, or null when none.
-	 */
-	function intropage_transient_take(int $id): ?array {
-		$result = $GLOBALS['intropage_transient_results'][$id] ?? null;
-
-		unset($GLOBALS['intropage_transient_results'][$id]);
-
-		return $result;
-	}
-}
-
-/**
- * Returns the data a panel shows on a dashboard whose placement height is
- * $height. The stored result is rendered at the panel data row's height (the
- * height the poller uses), so it is served, refreshed when forced or due, only
- * when the heights match. Otherwise the panel is rendered transiently at the
- * placement height: the result is returned but the shared stored row, its
- * data and last update stay untouched.
- *
- * @param string $function      The panel's update function.
- * @param array  $panel         The panel, as returned by get_panel().
- * @param int    $user_id       The user the panel data belongs to (0 for system panels).
- * @param bool   $forced_update Whether the user forced the update.
- * @param string $height        The panel's height on the dashboard being viewed.
- *
- * @return array The panel data as returned by get_panel_data().
- */
-function intropage_panel_height_view_data(string $function, array $panel, int $user_id, bool $forced_update, string $height): array {
-	if ($height === ($panel['height'] ?? 'normal')) {
-		if ($forced_update || time() > ($panel['last'] + $panel['refresh'])) {
-			$function($panel, $user_id);
-		}
-
-		return get_panel_data($panel['panel_id'], $user_id);
-	}
-
-	$panel['height']    = $height;
-	$panel['transient'] = true;
-
-	$function($panel, $user_id);
-
-	$data   = get_panel_data($panel['panel_id'], $user_id);
-	$result = intropage_transient_take((int) $panel['id']);
-
-	if ($result !== null) {
-		$nonce = function_exists('plugin_intropage_csp_nonce') ? plugin_intropage_csp_nonce() : '';
-
-		$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
-		$data['alarm'] = $result['alarm'];
-	}
-
-	return $data;
+	intropage_purge_orphan_filters($limit);
 }
 
 /**
@@ -2742,8 +2737,17 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 		}
 	}
 
-	print '<li id="panel_' . $panel_id . '" class="' . $class . ' grid_item">';
+	$filter = intropage_panel_filter_state((string) $panel_type, (int) ($_SESSION['sess_user_id'] ?? 0), $dashboard_id);
+	$attrs  = cacti_sizeof($filter['names']) ? ' data-filters="' . html_escape(implode(',', $filter['names'])) . '"' : '';
+
+	print '<li id="panel_' . $panel_id . '" class="' . $class . ' grid_item"' . $attrs . '>';
 	print '<div class="panel_wrapper">';
+
+	// The stored result of a filtered panel is unfiltered, so the wrapper stays
+	// empty with a spinner until the reload renders it for the filters.
+	if ($filter['active']) {
+		print '<div class="intropage_filter_loading" title="' . html_escape($filter['title']) . '"><i class="fa fa-spinner fa-spin"></i></div>';
+	}
 
 	print '</div>'; // end of wrapper
 	print '</li>';

@@ -228,7 +228,7 @@ describe('serving a panel at the dashboard height', function () {
 	$panel = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 300];
 
 	it('renders live at the placement height without storing the result', function () use ($panel) {
-		$data = intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, false, 'normal');
+		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, false, 7, 1, 'normal');
 
 		expect($GLOBALS['__test_layout_rendered'])->toHaveCount(1)
 			->and($GLOBALS['__test_layout_rendered'][0]['height'])->toBe('normal')
@@ -240,7 +240,7 @@ describe('serving a panel at the dashboard height', function () {
 	});
 
 	it('serves the stored result when the heights match', function () use ($panel) {
-		$data = intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, false, 'double');
+		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, false, 7, 1, 'double');
 
 		expect($GLOBALS['__test_layout_rendered'])->toBe([])
 			->and($data['data'])->toBe('stored double rows')
@@ -248,7 +248,7 @@ describe('serving a panel at the dashboard height', function () {
 	});
 
 	it('stores a forced update when the heights match', function () use ($panel) {
-		intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, true, 'double');
+		intropage_panel_view_data('intropage_layout_test_update', $panel, 0, true, 7, 1, 'double');
 
 		$saved = intropage_layout_writes('UPDATE plugin_intropage_panel_data');
 
