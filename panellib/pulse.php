@@ -304,15 +304,15 @@ function pulse_number(float $value, int $decimals): string {
 	if (class_exists('NumberFormatter') && !empty($cacti_locale)) {
 		try {
 			$fmt = new NumberFormatter($cacti_locale . '_' . strtoupper((string) $cacti_country), NumberFormatter::DECIMAL);
-		} catch (Throwable $e) {
 			// An unknown locale must not stop the panel; use plain formatting.
 			// Whether an unknown locale throws depends on the PHP and ICU
-			// release (PHP 8.2 falls back to the root locale), so coverage of
-			// this line depends on the CI runtime.
+			// release (PHP 8.2 and 8.3 fall back to the root locale), so the
+			// coverage of this branch depends on the CI runtime.
 			// @codeCoverageIgnoreStart
+		} catch (Throwable $e) {
 			return number_format($value, $decimals);
-			// @codeCoverageIgnoreEnd
 		}
+		// @codeCoverageIgnoreEnd
 
 		$fmt->setAttribute(NumberFormatter::MIN_FRACTION_DIGITS, $decimals);
 		$fmt->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $decimals);
