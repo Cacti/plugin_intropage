@@ -683,50 +683,56 @@ function intropage_render_cache_forget_user(int $user_id): void {
 }
 
 /**
- * Runs a panel's update function. A system panel (panel data owned by user 0)
- * renders as user 0, the same as in the poller, because its result is shared
- * by every viewer: besides the session user, the viewer's cached user
- * settings (sess_user_config_array, read by read_user_setting() on Cacti
- * 1.2.x and develop) are set aside so the panel reads user 0's settings.
- * Both are restored afterwards, even when the update function throws. A
- * user-level panel renders in the viewer's own session.
+ * Runs a panel's update function. A user-level panel renders in the viewer's
+ * own session. A system panel (panel data owned by user 0) renders as user 0,
+ * the same as in the poller, because its result is shared by every viewer:
+ * the whole session is saved, the viewer's per-user caches that core answers
+ * from before it looks at the user id (realms, user settings, realm names,
+ * tree and simple permissions, the permissions key) are removed, the session
+ * user becomes 0, and afterwards the saved session is put back as it was,
+ * also when the update function throws. Anything the panel wrote to the
+ * session is discarded with it.
+ *
+ * Precondition: the caller has closed the session (session_write_close()).
+ * While the session is still active a system panel is not rendered and false
+ * is returned, because an exit inside the panel would skip the restore and
+ * store user 0 in the viewer's session; such a panel keeps its stored result,
+ * which the poller renders as user 0.
  *
  * @param string $function The panel's update function.
  * @param array  $panel    The panel to render.
  * @param int    $user_id  The user the panel data belongs to (0 for system panels).
+ * @param mixed  ...$args  Extra arguments for the update function, such as the
+ *                         timespan the timespan selector passes.
  *
- * @return void
+ * @return bool True when the update function ran.
  */
-function intropage_panel_render(string $function, array $panel, int $user_id): void {
+function intropage_panel_render(string $function, array $panel, int $user_id, ...$args): bool {
 	if ($user_id !== 0) {
-		$function($panel, $user_id);
+		$function($panel, $user_id, ...$args);
 
-		return;
+		return true;
 	}
 
-	$saved = [];
+	if (session_status() === PHP_SESSION_ACTIVE) {
+		return false;
+	}
 
-	foreach (['sess_user_id', 'sess_user_config_array'] as $key) {
-		if (isset($_SESSION) && array_key_exists($key, $_SESSION)) {
-			$saved[$key] = $_SESSION[$key];
-		}
+	$saved = $_SESSION ?? [];
 
+	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'sess_user_perms_key'] as $key) {
 		unset($_SESSION[$key]);
 	}
 
 	intropage_poller_impersonate(0);
 
 	try {
-		$function($panel, $user_id);
+		$function($panel, $user_id, ...$args);
 	} finally {
-		foreach (['sess_user_id', 'sess_user_config_array'] as $key) {
-			if (array_key_exists($key, $saved)) {
-				$_SESSION[$key] = $saved[$key];
-			} else {
-				unset($_SESSION[$key]);
-			}
-		}
+		$_SESSION = $saved;
 	}
+
+	return true;
 }
 
 /**

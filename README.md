@@ -633,13 +633,16 @@ jQuery UI MultiSelect without its check/uncheck-all header.
 * **System panels are shared** — a `PANEL_SYSTEM` panel is rendered as user 0,
   the same as in the poller, both for its stored result and for its transient
   renders, and those results are shown to every viewer. While it renders, the
-  session user is 0 and the viewer's cached user settings are set aside, so
-  `read_user_setting()` returns user 0's values (the defaults). Its output must
+  session user is 0 and the viewer's per-user session caches (realms, user
+  settings, tree and simple permissions) are set aside, so `is_realm_allowed()`
+  and `read_user_setting()` answer for user 0 (the defaults); the viewer's
+  session is restored afterwards. Its output must
   therefore not depend on the session user (`$_SESSION['sess_user_id']`) or the
   viewer's settings; register data scoped to the viewer, such as the devices a
   user may see, as a `PANEL_USER` panel, which renders in the viewer's own
   session. Choosing another timespan drops the cached renders of the user's
-  own panels.
+  own panels and re-renders their trends; system panels keep the timespan of
+  user 0.
 
 A site-aware panel declares:
 

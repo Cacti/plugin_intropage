@@ -505,8 +505,10 @@ function intropage_add_command_dashboard(): int {
 			$qpanel = get_panel($data_id, $user_id);
 			$update = $qpanel['definition']['update_func'] ?? '';
 
+			// A system panel renders as user 0 only once the session is closed;
+			// until then the poller fills it.
 			if ($update != '' && function_exists($update)) {
-				$update($qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
+				intropage_panel_render($update, $qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
 			}
 		}
 
@@ -878,11 +880,10 @@ function intropage_actions(): void {
 
 				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
 					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
+						// The session is open here, so a system panel keeps its stored
+						// result, rendered as user 0 by the poller: it does not follow
+						// the viewer's timespan.
+						intropage_panel_render($qpanel['definition']['update_func'], $qpanel, $qpanel['definition']['level'] == 0 ? 0 : (int) $_SESSION['sess_user_id'], $timespan);
 					}
 				}
 			}
@@ -1043,11 +1044,10 @@ function intropage_actions_timespan(): void {
 
 				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
 					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
+						// The session is open here, so a system panel keeps its stored
+						// result, rendered as user 0 by the poller: it does not follow
+						// the viewer's timespan.
+						intropage_panel_render($qpanel['definition']['update_func'], $qpanel, $qpanel['definition']['level'] == 0 ? 0 : (int) $_SESSION['sess_user_id'], $timespan);
 					}
 				}
 			}

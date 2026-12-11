@@ -414,6 +414,72 @@ function intropage_cache_settings_update(array $panel, int $user_id): void {
 	save_panel_result($panel, $user_id);
 }
 
+function intropage_cache_session_probe(array $panel, int $user_id): void {
+	$GLOBALS['__test_render_session'][] = $_SESSION;
+
+	$_SESSION['written_by_panel'] = true;
+}
+
+function intropage_cache_nested_update(array $panel, int $user_id): void {
+	$GLOBALS['__test_render_session'][] = $_SESSION['sess_user_id'];
+
+	intropage_panel_render('intropage_cache_session_probe', $panel, 0);
+
+	$GLOBALS['__test_render_session'][] = $_SESSION['sess_user_id'];
+}
+
+/**
+ * Keeps an active PHP session in memory for the tests, so starting one
+ * neither writes files nor sends headers.
+ */
+final class IntropageMemorySession implements SessionHandlerInterface {
+	public function open(string $path, string $name): bool {
+		return true;
+	}
+
+	public function close(): bool {
+		return true;
+	}
+
+	public function read(string $id): string {
+		return '';
+	}
+
+	public function write(string $id, string $data): bool {
+		return true;
+	}
+
+	public function destroy(string $id): bool {
+		return true;
+	}
+
+	public function gc(int $max_lifetime): int {
+		return 0;
+	}
+}
+
+/**
+ * Runs $test with an active PHP session holding the current $_SESSION.
+ */
+function intropage_with_active_session(callable $test): void {
+	$viewer = $_SESSION ?? [];
+
+	ini_set('session.use_cookies', '0');
+	ini_set('session.cache_limiter', '');
+	session_set_save_handler(new IntropageMemorySession(), false);
+	session_start();
+
+	$_SESSION = $viewer;
+
+	try {
+		$test();
+	} finally {
+		session_abort();
+
+		$_SESSION = $viewer;
+	}
+}
+
 describe('rendering a system panel for a dashboard view', function () {
 	beforeEach(function () {
 		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
@@ -474,6 +540,59 @@ describe('rendering a system panel for a dashboard view', function () {
 		unset($_SESSION['sess_user_config_array']);
 	});
 
+	it('hides the viewer\'s cached realms and settings while it renders and restores the session', function () {
+		$GLOBALS['__test_render_session'] = [];
+
+		$viewer = [
+			'sess_user_id'           => 42,
+			'sess_user_realms'       => [8 => 8, 1043 => 1043],
+			'sess_user_config_array' => ['intropage_timespan' => 86400],
+			'sess_auth_names'        => ['index.php' => 8],
+			'sess_tree_perms'        => [1 => true],
+			'sess_simple_perms'      => true,
+			'sess_user_perms_key'    => 'k42',
+			'dashboard_id'           => 3,
+		];
+
+		$_SESSION = $viewer;
+
+		expect(intropage_panel_render('intropage_cache_session_probe', ['id' => 7], 0))->toBeTrue();
+
+		expect($GLOBALS['__test_render_session'][0])->toBe(['sess_user_id' => 0, 'dashboard_id' => 3])
+			->and($_SESSION)->toBe($viewer);
+	});
+
+	it('restores the outer viewer after a nested render', function () {
+		$GLOBALS['__test_render_session'] = [];
+
+		$_SESSION = ['sess_user_id' => 42, 'sess_user_realms' => [8 => 8]];
+
+		intropage_panel_render('intropage_cache_nested_update', ['id' => 7], 0);
+
+		expect($GLOBALS['__test_render_session'][0])->toBe(0)
+			->and($GLOBALS['__test_render_session'][1])->toBe(['sess_user_id' => 0])
+			->and($GLOBALS['__test_render_session'][2])->toBe(0)
+			->and($_SESSION)->toBe(['sess_user_id' => 42, 'sess_user_realms' => [8 => 8]]);
+	});
+
+	it('does not render a system panel while the session is still active', function () {
+		$GLOBALS['__test_render_session'] = [];
+
+		$_SESSION = ['sess_user_id' => 42, 'sess_user_realms' => [8 => 8]];
+
+		intropage_with_active_session(function () {
+			expect(intropage_panel_render('intropage_cache_session_probe', ['id' => 7], 0))->toBeFalse()
+				->and($GLOBALS['__test_render_session'])->toBe([])
+				->and($_SESSION['sess_user_id'])->toBe(42);
+
+			// A user-level panel still renders in the viewer's session.
+			expect(intropage_panel_render('intropage_cache_session_probe', ['id' => 8], 42))->toBeTrue()
+				->and($GLOBALS['__test_render_session'][0]['sess_user_id'])->toBe(42);
+		});
+
+		$_SESSION = ['sess_user_id' => 41];
+	});
+
 	it('removes a session user the viewer did not have', function () {
 		unset($_SESSION['sess_user_id']);
 
@@ -485,6 +604,10 @@ describe('rendering a system panel for a dashboard view', function () {
 		$_SESSION['sess_user_id'] = 41;
 	});
 });
+
+function intropage_cache_timespan_update(array $panel, int $user_id, $timespan = null): void {
+	$GLOBALS['__test_timespan_renders'][] = [$panel['panel_id'], $user_id, $timespan, $_SESSION['sess_user_id'] ?? null];
+}
 
 describe('changing the timespan', function () {
 	beforeEach(function () {
@@ -504,6 +627,35 @@ describe('changing the timespan', function () {
 		expect($forget)->toHaveCount(1)
 			->and($forget[0]['params'])->toBe([41])
 			->and($forget[0]['sql'])->toContain('WHERE pd.user_id = ?');
+	})->with(['intropage_action', 'intropage_action_timespan']);
+
+	it('re-renders the user\'s own trend panels with the timespan and leaves system panels to the poller', function (string $variable) {
+		$GLOBALS['__test_timespan_renders'] = [];
+		$GLOBALS['__test_query']            = function ($kind, $sql, $params) {
+			if ($kind === 'assoc' && strpos($sql, 'SELECT DISTINCT ipd.panel_id') !== false) {
+				return [['panel_id' => 'user_trend'], ['panel_id' => 'system_trend']];
+			}
+
+			if ($kind === 'row' && strpos($sql, 'FROM plugin_intropage_panel_definition') !== false) {
+				return ['panel_id' => $params[0], 'name' => $params[0], 'level' => $params[0] === 'system_trend' ? 0 : 1, 'refresh' => 300, 'trefresh' => 300,
+					'priority' => 1, 'alarm' => 'grey', 'height' => 'normal', 'update_func' => 'intropage_cache_timespan_update', 'trends_func' => 'intropage_cache_timespan_update'];
+			}
+
+			if ($kind === 'row' && strpos($sql, 'FROM plugin_intropage_panel_data') !== false) {
+				return ['id' => 5, 'panel_id' => $params[0], 'user_id' => 41, 'ts' => time(), 'refresh_interval' => 300, 'trend_interval' => 300, 'height' => 'normal', 'alarm' => 'grey'];
+			}
+
+			return $kind === 'assoc' || $kind === 'row' ? [] : '';
+		};
+
+		$_SESSION['sess_user_id']  = 41;
+		$GLOBALS['__test_request'] = [$variable => 'timespan_7200'];
+
+		intropage_with_active_session(function () use ($variable) {
+			$variable === 'intropage_action' ? intropage_actions() : intropage_actions_timespan();
+		});
+
+		expect($GLOBALS['__test_timespan_renders'])->toEqual([['user_trend', 41, 7200, 41]]);
 	})->with(['intropage_action', 'intropage_action_timespan']);
 
 	it('leaves the renders alone without a user or the table', function () {
