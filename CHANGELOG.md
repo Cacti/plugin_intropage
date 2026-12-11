@@ -13,6 +13,10 @@
 * dev: Bundle css/card-widgets.css, a byte-identical copy of the Cacti core Card API chart-widget stylesheet (Cacti/cacti#9322, Cacti/cacti#9323), and load it only on cores that do not ship include/css/card-widgets.css, so card bodies can use the shared .cc* chart widgets, including the CSS-only progress ring, on older cores
 * dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row and a dragged card alone in its row no longer jumps up a row, and bind the add-card control once so a re-initialised grid receives added cards
 * dev: Return the resize request and its follow-up panel reload from the Card API onResize hook so a refresh of that panel waits until the resize has landed
+* feature: Show a Site multi-select in the toolbar of a dashboard holding a registered panel that declares the `site` request variable, save the selection per user and dashboard without a Save button, and pass it to the panel's update function as `$panel['vars']`; a filtered panel is rendered for the viewer without storing the result and shows a funnel glyph listing the selected sites
+* feature: Add the `numeric_list` request-variable type for registered panels, validated like Cacti's numeric lists and returned as a list of integers
+* issue: Publish, at the next poll, panels a plugin registered during its own install, before its plugin_config row existed
+* issue: Store rendered panel data as MEDIUMTEXT so larger panels are no longer truncated
 
 --- 5.0 ---
 

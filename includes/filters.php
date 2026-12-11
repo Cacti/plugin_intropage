@@ -1,0 +1,567 @@
+<?php
+/* vim: ts=4
+ +-------------------------------------------------------------------------+
+ | Copyright (C) 2004-2026 The Cacti Group, Inc.                           |
+ |                                                                         |
+ | This program is free software; you can redistribute it and/or           |
+ | modify it under the terms of the GNU General Public License             |
+ | as published by the Free Software Foundation; either version 2          |
+ | of the License, or (at your option) any later version.                  |
+ |                                                                         |
+ | This program is distributed in the hope that it will be useful,         |
+ | but WITHOUT ANY WARRANTY; without even the implied warranty of          |
+ | MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the           |
+ | GNU General Public License for more details.                            |
+ +-------------------------------------------------------------------------+
+ | Cacti: The Complete RRDtool-based Graphing Solution                     |
+ +-------------------------------------------------------------------------+
+ | This code is designed, written, and maintained by the Cacti Group. See  |
+ | about.php and/or the AUTHORS file for specific developer information.   |
+ +-------------------------------------------------------------------------+
+ | http://www.cacti.net/                                                   |
+ +-------------------------------------------------------------------------+
+*/
+
+/**
+ * Dashboard filters for registered panels.
+ *
+ * A registered panel declares the request variables it understands (see
+ * includes/registration.php). When a declared variable's name is in the
+ * filter catalog below, Intropage shows that filter in the toolbar of every
+ * dashboard holding such a panel, saves the user's choice per dashboard in
+ * plugin_intropage_dashboard_filter and passes the value to the panel's
+ * update function as $panel['vars'][<name>]. A panel rendered with a value
+ * other than the default is rendered transiently: its result is returned to
+ * the browser but not stored, so the shared stored result stays unfiltered.
+ */
+
+/**
+ * Returns the filters Intropage can render, keyed by the request-variable
+ * name a registered panel declares. Every filter value is a numeric list. To
+ * add a filter, add an entry here with a translated 'label', the 'all' text
+ * shown when nothing is selected, the 'default' value meaning "no filter" and
+ * an 'options' callback returning value => label.
+ *
+ * @return array Map of filter name => filter definition.
+ */
+function intropage_filter_catalog(): array {
+	return [
+		'site' => [
+			'label'   => __('Site', 'intropage'),
+			'all'     => __('All Sites', 'intropage'),
+			'default' => '-1',
+			'options' => 'intropage_filter_site_options',
+		],
+	];
+}
+
+/**
+ * Returns the options of the Site filter: "No Site" (0) first, then every
+ * Cacti site ordered by name.
+ *
+ * @return array Map of site id => name.
+ */
+function intropage_filter_site_options(): array {
+	$options = [0 => __('No Site', 'intropage')];
+
+	$sites = db_fetch_assoc('SELECT id, name
+		FROM sites
+		ORDER BY name');
+
+	foreach ($sites as $site) {
+		$options[(int) $site['id']] = (string) $site['name'];
+	}
+
+	return $options;
+}
+
+/**
+ * Tells (and request-caches) whether the dashboard filter table exists, so
+ * the filter code stays inert until the schema upgrade has run.
+ *
+ * @return bool True when plugin_intropage_dashboard_filter exists.
+ */
+function intropage_filters_available(): bool {
+	if (!isset($GLOBALS['intropage_filters_available'])) {
+		$GLOBALS['intropage_filters_available'] = (bool) db_table_exists('plugin_intropage_dashboard_filter');
+	}
+
+	return $GLOBALS['intropage_filters_available'];
+}
+
+/**
+ * Discards the request caches of the filter code.
+ *
+ * @return void
+ */
+function intropage_filter_reset_cache(): void {
+	unset($GLOBALS['intropage_filters_available'], $GLOBALS['intropage_dashboard_filters']);
+}
+
+/**
+ * Returns the saved filter values of a user's dashboard, each normalized to
+ * a list of integers. Rows whose name is not in the catalog are ignored.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return array Map of filter name => list of integers.
+ */
+function intropage_get_dashboard_filters(int $user_id, int $dashboard_id): array {
+	$key = $user_id . ':' . $dashboard_id;
+
+	if (isset($GLOBALS['intropage_dashboard_filters'][$key])) {
+		return $GLOBALS['intropage_dashboard_filters'][$key];
+	}
+
+	$filters = [];
+
+	if (intropage_filters_available()) {
+		$catalog = intropage_filter_catalog();
+
+		$rows = db_fetch_assoc_prepared('SELECT name, value
+			FROM plugin_intropage_dashboard_filter
+			WHERE user_id = ?
+			AND dashboard_id = ?',
+			[$user_id, $dashboard_id]);
+
+		foreach ($rows as $row) {
+			if (isset($catalog[$row['name']])) {
+				$filters[$row['name']] = intropage_numeric_list_value($row['value'], $catalog[$row['name']]['default']);
+			}
+		}
+	}
+
+	$GLOBALS['intropage_dashboard_filters'][$key] = $filters;
+
+	return $filters;
+}
+
+/**
+ * Saves one filter value of a user's dashboard. The name must be in the
+ * catalog and the value a numeric list (comma separated string or array);
+ * an empty value or one containing -1 is saved as -1 (no filter).
+ *
+ * @param int    $user_id      The user owning the dashboard.
+ * @param int    $dashboard_id The dashboard.
+ * @param string $name         The filter name.
+ * @param mixed  $value        The selected values.
+ *
+ * @return array|false The saved list of integers, or false when rejected.
+ */
+function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
+	$catalog = intropage_filter_catalog();
+
+	if (!isset($catalog[$name]) || $dashboard_id <= 0 || !intropage_filters_available()) {
+		return false;
+	}
+
+	$list = intropage_parse_numeric_list($value);
+
+	if ($list === null) {
+		return false;
+	}
+
+	if (!cacti_sizeof($list) || in_array(-1, $list, true)) {
+		$list = [-1];
+	}
+
+	db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
+		(user_id, dashboard_id, name, value)
+		VALUES (?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE value = VALUES(value)',
+		[$user_id, $dashboard_id, $name, implode(',', $list)]);
+
+	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id]);
+
+	return $list;
+}
+
+/**
+ * Deletes the saved filters of one dashboard of a user, or of all of the
+ * user's dashboards.
+ *
+ * @param int $user_id      The user.
+ * @param int $dashboard_id The dashboard, or 0 for every dashboard.
+ *
+ * @return void
+ */
+function intropage_delete_dashboard_filters(int $user_id, int $dashboard_id = 0): void {
+	if (!intropage_filters_available()) {
+		return;
+	}
+
+	if ($dashboard_id > 0) {
+		db_execute_prepared('DELETE FROM plugin_intropage_dashboard_filter
+			WHERE user_id = ?
+			AND dashboard_id = ?',
+			[$user_id, $dashboard_id]);
+	} else {
+		db_execute_prepared('DELETE FROM plugin_intropage_dashboard_filter
+			WHERE user_id = ?',
+			[$user_id]);
+	}
+
+	unset($GLOBALS['intropage_dashboard_filters']);
+}
+
+/**
+ * Copies the saved filters of one dashboard to another, used when a user
+ * takes over a shared dashboard.
+ *
+ * @param int $from_user      The owner of the source dashboard.
+ * @param int $from_dashboard The source dashboard.
+ * @param int $to_user        The owner of the new dashboard.
+ * @param int $to_dashboard   The new dashboard.
+ *
+ * @return void
+ */
+function intropage_copy_dashboard_filters(int $from_user, int $from_dashboard, int $to_user, int $to_dashboard): void {
+	if (!intropage_filters_available()) {
+		return;
+	}
+
+	db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
+		(user_id, dashboard_id, name, value)
+		SELECT ?, ?, name, value
+		FROM plugin_intropage_dashboard_filter
+		WHERE user_id = ?
+		AND dashboard_id = ?
+		ON DUPLICATE KEY UPDATE value = VALUES(value)',
+		[$to_user, $to_dashboard, $from_user, $from_dashboard]);
+
+	unset($GLOBALS['intropage_dashboard_filters']);
+}
+
+/**
+ * Deletes the saved filters of users that no longer exist, a bounded number
+ * per call. Companion of intropage_purge_orphan_rows().
+ *
+ * @param int $limit The most rows deleted per call.
+ *
+ * @return void
+ */
+function intropage_purge_orphan_filters(int $limit): void {
+	if (!intropage_filters_available()) {
+		return;
+	}
+
+	db_execute('DELETE FROM plugin_intropage_dashboard_filter
+		WHERE user_id NOT IN (SELECT id FROM user_auth)
+		LIMIT ' . max(1, $limit));
+}
+
+/**
+ * Returns the request variables of a registered panel that name a catalog
+ * filter and have a type a filter value can be passed as (numeric_list, or
+ * string for the comma separated form).
+ *
+ * @param string $panel_id The panel id.
+ *
+ * @return array List of the matching request-variable definitions.
+ */
+function intropage_panel_filter_vars(string $panel_id): array {
+	$declared = intropage_registration_request_vars()[$panel_id] ?? [];
+	$catalog  = intropage_filter_catalog();
+	$vars     = [];
+
+	foreach ($declared as $var) {
+		if (!is_array($var)) {
+			continue;
+		}
+
+		$name = (string) ($var['name'] ?? '');
+		$type = (string) ($var['type'] ?? 'string');
+
+		if (isset($catalog[$name]) && in_array($type, ['numeric_list', 'string'], true)) {
+			$vars[] = $var;
+		}
+	}
+
+	return $vars;
+}
+
+/**
+ * Returns the catalog filters a dashboard shows: those declared by at least
+ * one registered panel placed on it, in catalog order.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return array List of filter names.
+ */
+function intropage_dashboard_filter_names(int $user_id, int $dashboard_id): array {
+	if (!intropage_filters_available()) {
+		return [];
+	}
+
+	$panels = db_fetch_assoc_prepared('SELECT DISTINCT pd.panel_id
+		FROM plugin_intropage_panel_dashboard AS pda
+		INNER JOIN plugin_intropage_panel_data AS pd
+		ON pd.id = pda.panel_id
+		WHERE pda.user_id = ?
+		AND pda.dashboard_id = ?',
+		[$user_id, $dashboard_id]);
+
+	$declared = [];
+
+	foreach ($panels as $panel) {
+		foreach (intropage_panel_filter_vars((string) $panel['panel_id']) as $var) {
+			$declared[$var['name']] = true;
+		}
+	}
+
+	return array_values(array_filter(array_keys(intropage_filter_catalog()), function ($name) use ($declared) {
+		return isset($declared[$name]);
+	}));
+}
+
+/**
+ * Works out the filter state of a panel on a user's dashboard: the variables
+ * to pass to its update function and whether any of them filters the result
+ * (differs from both the declared default and the catalog default).
+ *
+ * @param string $panel_id     The panel id.
+ * @param int    $user_id      The user viewing the dashboard.
+ * @param int    $dashboard_id The dashboard.
+ *
+ * @return array 'names' (declared catalog filters), 'vars' (name => value,
+ *               a list of integers for numeric_list and a comma separated
+ *               string for string declarations), 'active' (bool) and
+ *               'title' (a description of the active filters).
+ */
+function intropage_panel_filter_state(string $panel_id, int $user_id, int $dashboard_id): array {
+	$state = ['names' => [], 'vars' => [], 'active' => false, 'title' => ''];
+
+	$declared = intropage_panel_filter_vars($panel_id);
+
+	if (!cacti_sizeof($declared)) {
+		return $state;
+	}
+
+	$catalog = intropage_filter_catalog();
+	$saved   = intropage_get_dashboard_filters($user_id, $dashboard_id);
+	$active  = [];
+
+	foreach ($declared as $var) {
+		$name = $var['name'];
+
+		$state['names'][] = $name;
+
+		if (!isset($saved[$name])) {
+			continue;
+		}
+
+		$value = $saved[$name];
+
+		$state['vars'][$name] = ($var['type'] === 'numeric_list') ? $value : implode(',', $value);
+
+		$defaults = [
+			intropage_numeric_list_value(null, $var['default'] ?? null),
+			intropage_numeric_list_value(null, $catalog[$name]['default']),
+		];
+
+		if (!in_array(intropage_sorted_list($value), array_map('intropage_sorted_list', $defaults), true)) {
+			$active[$name] = $value;
+		}
+	}
+
+	if (cacti_sizeof($active)) {
+		$state['active'] = true;
+		$state['title']  = intropage_filter_title($active);
+	}
+
+	return $state;
+}
+
+/**
+ * Returns a sorted copy of a list of integers, so lists can be compared
+ * regardless of order.
+ *
+ * @param array $list The list.
+ *
+ * @return array The sorted list.
+ */
+function intropage_sorted_list(array $list): array {
+	sort($list);
+
+	return $list;
+}
+
+/**
+ * Describes active filters for the filtered indicator's tooltip, e.g.
+ * "Filtered by Site: No Site, Prague".
+ *
+ * @param array $active Map of filter name => list of selected values.
+ *
+ * @return string The description (not HTML-escaped).
+ */
+function intropage_filter_title(array $active): string {
+	$catalog = intropage_filter_catalog();
+	$parts   = [];
+
+	foreach ($active as $name => $values) {
+		$options = call_user_func($catalog[$name]['options']);
+		$labels  = [];
+
+		foreach ($values as $value) {
+			$labels[] = $options[$value] ?? '#' . $value;
+		}
+
+		$parts[] = $catalog[$name]['label'] . ': ' . implode(', ', $labels);
+	}
+
+	return __('Filtered by %s', implode('; ', $parts), 'intropage');
+}
+
+/**
+ * Builds the filter controls of a dashboard's toolbar: one multi-select per
+ * catalog filter declared by a panel on the dashboard, with the saved values
+ * selected. Nothing selected means the filter's 'all' state.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return string The markup, or '' when the dashboard has no filters.
+ */
+function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
+	$names = intropage_dashboard_filter_names($user_id, $dashboard_id);
+
+	if (!cacti_sizeof($names)) {
+		return '';
+	}
+
+	$catalog = intropage_filter_catalog();
+	$saved   = intropage_get_dashboard_filters($user_id, $dashboard_id);
+	$html    = '';
+
+	foreach ($names as $name) {
+		$filter   = $catalog[$name];
+		$selected = $saved[$name] ?? [];
+
+		$html .= "<select id='intropage_filter_" . html_escape($name) . "' class='intropage_filter multiselect' multiple='multiple'" .
+			" data-filter='" . html_escape($name) . "'" .
+			" title='" . html_escape($filter['label']) . "'" .
+			" aria-label='" . html_escape($filter['label']) . "'" .
+			" data-none-text='" . html_escape($filter['all']) . "'" .
+			" data-selected-text='" . __esc('# Selected', 'intropage') . "'" .
+			" data-check-all-text='" . __esc('Check All', 'intropage') . "'" .
+			" data-uncheck-all-text='" . __esc('Uncheck All', 'intropage') . "'>";
+
+		foreach (call_user_func($filter['options']) as $value => $label) {
+			$html .= "<option value='" . (int) $value . "'" . (in_array((int) $value, $selected, true) ? " selected='selected'" : '') . '>' . html_escape($label) . '</option>';
+		}
+
+		$html .= '</select>&nbsp; &nbsp;';
+	}
+
+	return $html;
+}
+
+/**
+ * Handles intropage_action=filter: saves a dashboard filter value posted by
+ * the toolbar multi-select for the current user, after checking that the
+ * dashboard is theirs.
+ *
+ * @param int $user_id The current user.
+ *
+ * @return string A JSON reply: {"success":true,"value":"1,2"} or {"success":false}.
+ */
+function intropage_action_filter(int $user_id): string {
+	$dashboard_id = (int) get_filter_request_var('dashboard_id');
+	$name         = (string) get_nfilter_request_var('name');
+
+	$owned = db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?
+		AND dashboard_id = ?',
+		[$user_id, $dashboard_id]);
+
+	$saved = ($owned > 0) ? intropage_save_dashboard_filter($user_id, $dashboard_id, $name, get_nfilter_request_var('value')) : false;
+
+	if ($saved === false) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	return (string) json_encode(['success' => true, 'value' => implode(',', $saved)]);
+}
+
+/**
+ * Keeps the result of a transient (filtered) panel render for this request
+ * instead of storing it. Called by save_panel_result().
+ *
+ * @param array $panel The panel, including 'id', 'data' and 'alarm'.
+ *
+ * @return void
+ */
+function intropage_transient_store(array $panel): void {
+	$GLOBALS['intropage_transient_results'][(int) ($panel['id'] ?? 0)] = [
+		'data'  => (string) ($panel['data'] ?? ''),
+		'alarm' => (string) ($panel['alarm'] ?? 'grey'),
+	];
+}
+
+/**
+ * Returns and forgets the transient result kept for a panel data row.
+ *
+ * @param int $id The panel data row id.
+ *
+ * @return array|null The 'data' and 'alarm' kept, or null when none.
+ */
+function intropage_transient_take(int $id): ?array {
+	$result = $GLOBALS['intropage_transient_results'][$id] ?? null;
+
+	unset($GLOBALS['intropage_transient_results'][$id]);
+
+	return $result;
+}
+
+/**
+ * Runs a panel's update function on behalf of a dashboard view and returns
+ * the data to display. The panel receives the dashboard's filter values in
+ * $panel['vars']. When a filter is active the panel is rendered transiently
+ * (always, since the stored result is unfiltered) and the buffered result is
+ * returned along with a 'filtered' description; otherwise the panel is
+ * updated and stored as before when forced or due.
+ *
+ * @param string $function      The panel's update function.
+ * @param array  $panel         The panel, as returned by get_panel().
+ * @param int    $user_id       The user the panel data belongs to (0 for system panels).
+ * @param bool   $forced_update Whether the user forced the update.
+ * @param int    $viewer_id     The user viewing the dashboard.
+ * @param int    $dashboard_id  The dashboard being viewed.
+ *
+ * @return array The panel data as returned by get_panel_data(), plus
+ *               'filtered' when the result is filtered.
+ */
+function intropage_panel_view_data(string $function, array $panel, int $user_id, bool $forced_update, int $viewer_id, int $dashboard_id): array {
+	$state = intropage_panel_filter_state((string) $panel['panel_id'], $viewer_id, $dashboard_id);
+
+	$panel['vars'] = $state['vars'];
+
+	if (!$state['active']) {
+		if ($forced_update || time() > ($panel['last'] + $panel['refresh'])) {
+			$function($panel, $user_id);
+		}
+
+		return get_panel_data($panel['panel_id'], $user_id);
+	}
+
+	$panel['transient'] = true;
+
+	$function($panel, $user_id);
+
+	$data   = get_panel_data($panel['panel_id'], $user_id);
+	$result = intropage_transient_take((int) $panel['id']);
+
+	if ($result !== null) {
+		$nonce = function_exists('plugin_intropage_csp_nonce') ? plugin_intropage_csp_nonce() : '';
+
+		$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
+		$data['alarm'] = $result['alarm'];
+	}
+
+	$data['filtered'] = $state['title'];
+
+	return $data;
+}

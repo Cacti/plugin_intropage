@@ -30,6 +30,9 @@ define('PANEL_USER',   1);
 // Third-party panel registration API (intropage_register_panel() et al.)
 include_once(__DIR__ . '/registration.php');
 
+// Dashboard filters (Site multi-select) passed to registered panels
+include_once(__DIR__ . '/filters.php');
+
 if (isset($run_from_poller)) {
 	$_SESSION['sess_user_id'] = 0;
 }
@@ -531,6 +534,12 @@ function intropage_actions(): void {
 		case 'addpanelselect':
 			intropage_addpanel_select(get_filter_request_var('dashboard_id'));
 			exit;
+		case 'filter':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_filter().
+			// @codeCoverageIgnoreStart
+			print intropage_action_filter((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
 		case 'droppanel':
 			if (get_filter_request_var('panel_id')) {
 				db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
@@ -557,6 +566,11 @@ function intropage_actions(): void {
 				WHERE user_id = ?
 				AND dashboard_id = ?',
 					[$_SESSION['sess_user_id'], $value]);
+
+				// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+				// @codeCoverageIgnoreStart
+				intropage_delete_dashboard_filters((int) $_SESSION['sess_user_id'], (int) $value);
+				// @codeCoverageIgnoreEnd
 
 				$_SESSION['dashboard_id'] = db_fetch_cell_prepared('SELECT MIN(dashboard_id)
 				FROM plugin_intropage_dashboard
@@ -836,6 +850,11 @@ function intropage_actions(): void {
 								[$last, $_SESSION['sess_user_id'], $new_dashboard_id]);
 						}
 					}
+
+					// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+					// @codeCoverageIgnoreStart
+					intropage_copy_dashboard_filters((int) $value_ext, (int) $value, (int) $_SESSION['sess_user_id'], (int) $new_dashboard_id);
+					// @codeCoverageIgnoreEnd
 
 					raise_message('dashboard_added', __('Dashboard has been added, please wait few poller cycle for data', 'intropage'), MESSAGE_LEVEL_INFO);
 
@@ -1186,13 +1205,21 @@ function intropage_panel_reload_button($panel_id): string {
  * @param bool       $has_details  Whether the panel exposes a details view.
  * @param bool       $force        Whether the force-reload control is shown.
  * @param bool       $height_fixed Whether the panel's height is locked.
+ * @param string     $filtered     Description of the dashboard filters the
+ *                                 panel is rendered with; when set, a
+ *                                 filtered indicator carries it as tooltip.
  *
  * @return string The <header> markup for the card.
  */
-function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed): string {
+function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, string $filtered = ''): string {
 	$h  = '<header class="ccCardHeader color_' . $alarm . '">';
 	$h .= '<button type="button" class="ccDrag" aria-label="' . __esc('Reorder panel', 'intropage') . '" title="' . __esc('Drag to reorder', 'intropage') . '"><i class="fa fa-bars"></i></button>';
 	$h .= '<h2 class="ccTitle">' . $name . '</h2>';
+
+	if ($filtered !== '') {
+		$h .= '<span class="intropage_filtered" title="' . html_escape($filtered) . '" aria-label="' . html_escape($filtered) . '"><i class="fa fa-filter"></i></span>';
+	}
+
 	$h .= '<span class="ccTools">';
 
 	if (!$height_fixed) {
@@ -1253,6 +1280,8 @@ function intropage_reload_panel(): void {
 
 	$forced_update = get_nfilter_request_var('force') == 'true' ? true : false;
 
+	$dashboard_id = isset_request_var('dashboard_id') ? (int) get_filter_request_var('dashboard_id') : (int) ($_SESSION['dashboard_id'] ?? 0);
+
 	$panel = db_fetch_row_prepared('SELECT *
 		FROM plugin_intropage_panel_data
 		WHERE id = ?
@@ -1297,13 +1326,9 @@ function intropage_reload_panel(): void {
 					// executing its callback.
 					$data = ['alarm' => 'grey', 'data' => __('This panel is unavailable because its required plugin is disabled.', 'intropage')];
 				} else {
-					if ($forced_update || time() > ($qpanel['last'] + $qpanel['refresh'])) {
-						// Reload the data
-						$function($qpanel, $user_id);
-					}
-
-					// Return the data for display
-					$data = get_panel_data($qpanel['panel_id'], $user_id);
+					// Reload or show the stored data, or render the panel for
+					// the dashboard's active filters without storing it.
+					$data = intropage_panel_view_data($function, $qpanel, $user_id, $forced_update, (int) $_SESSION['sess_user_id'], $dashboard_id);
 				}
 				// @codeCoverageIgnoreEnd
 			} else {
@@ -1324,8 +1349,9 @@ function intropage_reload_panel(): void {
 		$force        = isset($panels[$panel['panel_id']]['force']) && $panels[$panel['panel_id']]['force'] === true;
 		$has_details  = !empty($spanel['details_func']);
 		$height_fixed = !empty($panels[$panel['panel_id']]['height_fixed']);
+		$filtered     = (string) ($data['filtered'] ?? '');
 
-		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed);
+		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, $filtered);
 
 		print "<div class='panel_data ccCardBody'>";
 		// @codeCoverageIgnoreEnd
@@ -1744,6 +1770,8 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
 		WHERE user_id > 0
 		AND user_id NOT IN (SELECT id FROM user_auth)
 		LIMIT ' . $limit);
+
+	intropage_purge_orphan_filters($limit);
 }
 
 /**
@@ -1759,6 +1787,14 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
  * @return void
  */
 function save_panel_result(array $panel, int $user_id = 0): void {
+	// A filtered render is returned to the viewer but never stored, so the
+	// shared stored result stays unfiltered.
+	if (!empty($panel['transient'])) {
+		intropage_transient_store($panel);
+
+		return;
+	}
+
 	db_execute_prepared('UPDATE plugin_intropage_panel_data
 		SET data = ?, alarm = ?, user_id = ?, last_update = NOW()
 		WHERE id = ?',
@@ -2586,8 +2622,17 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 		}
 	}
 
-	print '<li id="panel_' . $panel_id . '" class="' . $class . ' grid_item">';
+	$filter = intropage_panel_filter_state((string) $panel_type, (int) ($_SESSION['sess_user_id'] ?? 0), $dashboard_id);
+	$attrs  = cacti_sizeof($filter['names']) ? ' data-filters="' . html_escape(implode(',', $filter['names'])) . '"' : '';
+
+	print '<li id="panel_' . $panel_id . '" class="' . $class . ' grid_item"' . $attrs . '>';
 	print '<div class="panel_wrapper">';
+
+	// The stored result of a filtered panel is unfiltered, so the wrapper stays
+	// empty with a spinner until the reload renders it for the filters.
+	if ($filter['active']) {
+		print '<div class="intropage_filter_loading" title="' . html_escape($filter['title']) . '"><i class="fa fa-spinner fa-spin"></i></div>';
+	}
 
 	print '</div>'; // end of wrapper
 	print '</li>';

@@ -42,6 +42,44 @@ function intropage_drop_database(): void {
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_dashboard');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_user_group_auth');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_panel_registration');
+	db_execute('DROP TABLE IF EXISTS plugin_intropage_dashboard_filter');
+}
+
+/**
+ * Creates the plugin_intropage_dashboard_filter table holding each user's
+ * saved dashboard filter values (e.g. the Site multi-select), one row per
+ * user, dashboard and filter name.
+ *
+ * @return void
+ */
+function intropage_create_dashboard_filter_table(): void {
+	$data              = [];
+	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'dashboard_id', 'type' => 'int(11)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'name', 'type' => 'varchar(64)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'value', 'type' => 'varchar(1024)', 'NULL' => false, 'default' => ''];
+	$data['type']      = 'InnoDB';
+	$data['primary']   = 'user_id`, `dashboard_id`, `name';
+	$data['comment']   = 'Dashboard filter values per user';
+	api_plugin_db_table_create('intropage', 'plugin_intropage_dashboard_filter', $data);
+}
+
+/**
+ * Schema step for the dashboard filters: widens the panel data column to
+ * MEDIUMTEXT so larger rendered panels fit, then creates the dashboard filter
+ * table. Idempotent; intropage_upgrade_database() runs it whenever the filter
+ * table is missing, so it does not depend on a version bump. The column is
+ * changed first so an existing table implies both changes are in place.
+ *
+ * @return void
+ */
+function intropage_upgrade_panel_filters(): void {
+	if (db_table_exists('plugin_intropage_panel_data')) {
+		db_execute('ALTER TABLE plugin_intropage_panel_data
+			MODIFY COLUMN `data` MEDIUMTEXT NULL');
+	}
+
+	intropage_create_dashboard_filter_table();
 }
 
 /**
@@ -159,7 +197,7 @@ function intropage_initialize_database(): void {
 	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'last_update', 'type' => 'timestamp', 'default' => 'CURRENT_TIMESTAMP', 'NULL' => false];
 	$data['columns'][] = ['name' => 'last_trend_update', 'type' => 'timestamp', 'NULL' => false];
-	$data['columns'][] = ['name' => 'data', 'type' => 'text', 'NULL' => true];
+	$data['columns'][] = ['name' => 'data', 'type' => 'mediumtext', 'NULL' => true];
 	$data['columns'][] = ['name' => 'priority', 'type' => 'int(3)', 'default' => '30', 'NULL' => false];
 	$data['columns'][] = ['name' => 'alarm', 'type' => "enum('red','green','yellow','grey')", 'default' => 'green', 'NULL' => false];
 	$data['columns'][] = ['name' => 'refresh_interval', 'type' => 'int(9)', 'default' => '3600', 'NULL' => false];
@@ -234,6 +272,7 @@ function intropage_initialize_database(): void {
 	db_execute('ALTER TABLE plugin_intropage_dashboard ADD PRIMARY KEY (user_id, dashboard_id)');
 
 	intropage_create_panel_registration_table();
+	intropage_create_dashboard_filter_table();
 
 	// Seed the registration catalog with the built-in panellib panels so the
 	// Panel Library management page and source prefixes work before the first
@@ -278,6 +317,11 @@ function intropage_upgrade_database(): void {
 	// Cacti's plugin file-inclusion security check for it) on every page. The
 	// LIKE filter makes this a no-op on healthy installs.
 	db_execute("UPDATE plugin_hooks SET file = REPLACE(file, 'include/', 'includes/') WHERE name = 'intropage' AND file LIKE 'include/%'");
+
+	// Dashboard filters: MEDIUMTEXT panel data and the per-user filter table.
+	if (!db_table_exists('plugin_intropage_dashboard_filter')) {
+		intropage_upgrade_panel_filters();
+	}
 
 	if (!cacti_version_compare($oldv, $current, '=')) {
 		if (cacti_version_compare($oldv, '3.0.0', '<=')) {

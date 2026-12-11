@@ -400,10 +400,13 @@ limited to what the user is allowed to see in Cacti.
 The installation creates these tables: `plugin_intropage_panel_definition`,
 `plugin_intropage_panel_data`, `plugin_intropage_panel_dashboard`,
 `plugin_intropage_dashboard`, `plugin_intropage_user_auth`,
-`plugin_intropage_user_group_auth`, `plugin_intropage_panel_registration` and
-`plugin_intropage_trends`. `plugin_intropage_panel_registration` holds panels
-published by other plugins through the
-[registration API](#registering-panels-from-another-plugin).
+`plugin_intropage_user_group_auth`, `plugin_intropage_panel_registration`,
+`plugin_intropage_dashboard_filter` and `plugin_intropage_trends`.
+`plugin_intropage_panel_registration` holds panels published by other plugins
+through the [registration API](#registering-panels-from-another-plugin), and
+`plugin_intropage_dashboard_filter` the dashboard filter values of each user
+(see [Dashboard filters](#dashboard-filters-and-panelvars)). The rendered panel
+data (`plugin_intropage_panel_data.data`) is a `MEDIUMTEXT` column.
 
 ## How to add new Panel Libraries and Panels?
 
@@ -542,7 +545,7 @@ request for you via `intropage_validate_request_vars($panel_id)`.
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
 | `name` | string | **yes** | Request variable name, `[A-Za-z0-9_]`. |
-| `type` | string | **yes** | One of `integer`, `numeric`, `boolean`, `alphanumeric`, `string` (see table below). |
+| `type` | string | **yes** | One of `integer`, `numeric`, `boolean`, `alphanumeric`, `string`, `numeric_list` (see table below). |
 | `required` | bool | no | When true, a missing value is logged as a warning. |
 | `default` | mixed | no | Value returned when the variable is absent or fails validation. |
 
@@ -555,6 +558,49 @@ Supported request variable types:
 | `boolean` | `1/0`, `true/false`, `on/off`, `yes/no`. |
 | `alphanumeric` | ASCII letters and digits only (`^[A-Za-z0-9]+$`). |
 | `string` | Free text with HTML tags and control characters stripped. |
+| `numeric_list` | Comma separated list of numbers (or an array of them), validated like Cacti's `FILTER_VALIDATE_IS_NUMERIC_LIST`: empty pieces are skipped and every other piece must pass `is_numeric()`, otherwise the `default` is used. Returned as a list of integers, duplicates removed, order kept. An empty value also falls back to the `default`, which is normalized the same way. |
+
+### Dashboard filters and `$panel['vars']`
+
+Some `request_vars` names are dashboard filters Intropage knows how to render.
+Today that is `site`: a multi-select of the Cacti sites (ordered by name) with
+"No Site" first. A dashboard shows a filter in its toolbar, next to the
+Panels menu, only while at least one panel placed on it comes from a
+registration declaring that variable name; other names are not rendered.
+
+* **Site values** — `-1` (or nothing selected) means All Sites, `0` means
+  devices without a site and a positive number is a site id; `0` and site ids
+  can be combined.
+* **Saving** — the selection is saved as soon as the multi-select closes (no
+  Save button), per user and dashboard, in
+  `plugin_intropage_dashboard_filter`. Removing the dashboard or the user
+  removes its filters; taking over a shared dashboard copies the owner's.
+  After saving, the panels on the dashboard that declare the filter reload.
+* **Passing values** — whenever Intropage runs `update_func($panel, $user_id)`
+  for a dashboard view (panel load, Reload Panel, auto refresh), it sets
+  `$panel['vars']` to the dashboard's saved filter values for the variables the
+  registration declares. A `numeric_list` declaration receives a list of
+  integers (e.g. `[0, 3]`); a `string` declaration receives the normalized comma
+  separated string (e.g. `'0,3'`). Variables without a saved value are left out,
+  so treat a missing value as the `default` (All Sites). The poller passes no
+  `vars`, so the stored result is always unfiltered.
+* **Transient rendering** — when a filter value differs from its default (for
+  `site`, anything other than All Sites), Intropage sets
+  `$panel['transient'] = true` and renders the panel on every load. Call
+  `save_panel_result($panel, $user_id)` as usual: for a transient panel it keeps
+  the `data` and `alarm` for the current request only and does not touch the
+  stored row (data, alarm and last update stay as the poller left them). The
+  panel shows a funnel glyph in its title bar whose tooltip lists the selected
+  values.
+
+A site-aware panel declares:
+
+    'request_vars' => [
+        ['name' => 'site', 'type' => 'numeric_list', 'required' => false, 'default' => '-1'],
+    ],
+
+and reads `$panel['vars']['site'] ?? [-1]` in its update function. Existing
+`'type' => 'string'` declarations keep working and receive `'0,3'`.
 
 ### API calls
 
@@ -606,6 +652,12 @@ owning plugin is no longer present in `plugin_config` and strips the panel from
 all dashboards, data, definitions and permissions. A plugin that is merely
 *disabled* (still installed) keeps its registration; its panels simply stop
 rendering until the plugin — listed in `requires` — is enabled again.
+
+A plugin that registers its panels from its own install hook does so before
+Cacti writes its `plugin_config` row, so the registration is stored but not
+published. On each poller cycle `intropage_publish_pending_registrations()`
+publishes every enabled registration whose plugin is present but that has no
+panel definition yet.
 
 ### The registration table is the single panel catalog
 

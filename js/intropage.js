@@ -276,6 +276,8 @@ function initPage() {
 
 	setPageRefresh();
 
+	intropage_init_filters();
+
 	$('.article').hide();
 
 	$('.quarter-panel').css('width', intropage_panel_quarter_width);
@@ -470,6 +472,82 @@ function initPage() {
 	$(window).trigger('resize');
 }
 
+// The value of a dashboard filter multi-select: the selected numbers in
+// ascending order, comma separated, or -1 (no filter) when none is selected.
+function intropage_filter_value(filter) {
+	var values = ($(filter).val() || []).map(function(value) {
+		return Number.parseInt(value, 10);
+	}).filter(function(value) {
+		return !Number.isNaN(value);
+	}).sort(function(a, b) {
+		return a - b;
+	});
+
+	return values.length ? values.join(',') : '-1';
+}
+
+// Wire the dashboard filters (e.g. select#intropage_filter_site): enhance them
+// with jQuery UI MultiSelect when Cacti ships it, else keep the native multiple
+// select, and save the selection once it is closed (or changed) without a Save
+// button.
+function intropage_init_filters() {
+	$('select.intropage_filter').each(function() {
+		var filter = $(this);
+		var saved  = intropage_filter_value(filter);
+
+		function apply() {
+			var value = intropage_filter_value(filter);
+
+			if (value !== saved) {
+				saved = value;
+				intropage_save_filter(String(filter.data('filter')), value);
+			}
+		}
+
+		if (typeof $.fn.multiselect === 'function') {
+			filter.multiselect({
+				noneSelectedText: filter.data('noneText'),
+				selectedText: filter.data('selectedText'),
+				checkAllText: filter.data('checkAllText'),
+				uncheckAllText: filter.data('uncheckAllText'),
+				selectedList: 2,
+				header: true,
+				height: 'auto',
+				close: apply
+			});
+		} else {
+			filter.off('change.intropage').on('change.intropage', apply);
+		}
+	});
+}
+
+// Save a dashboard filter value, then reload the panels on this dashboard that
+// declare the filter so they render for the new selection.
+function intropage_save_filter(name, value) {
+	var url = urlPath + 'plugins/intropage/intropage.php';
+
+	$.post(url, {
+		header: 'false',
+		intropage_action: 'filter',
+		dashboard_id: dashboard_id,
+		name: name,
+		value: value,
+		__csrf_magic: csrfMagicToken
+	}).done(function() {
+		$('#panel_container li.grid_item').filter(function() {
+			return String($(this).attr('data-filters') || '').split(',').indexOf(name) !== -1;
+		}).each(function() {
+			var panel_id = $(this).attr('id').split('_').pop();
+
+			$(this).find('.reload_panel_now i').addClass('fa-spin');
+
+			reload_panel(panel_id, true, false);
+		});
+	}).fail(function(data) {
+		getPresentHTTPErrorOrRedirect(data, url);
+	});
+}
+
 function testPoller() {
 	var url = urlPath+'plugins/intropage/intropage.php?&action=autoreload';
 
@@ -643,7 +721,7 @@ function reload_panel(panel_id, forced_update, refresh) {
 		$('#panel_'+panel_id).find('.panel_wrapper').fadeIn('slow');
 	}
 
-	var url = urlPath+'plugins/intropage/intropage.php?action=reload&force='+forced_update+'&panel_id='+panel_id;
+	var url = urlPath+'plugins/intropage/intropage.php?action=reload&force='+forced_update+'&panel_id='+panel_id+'&dashboard_id='+dashboard_id;
 
 	return $.get(url)
 	.done(function(data) {
