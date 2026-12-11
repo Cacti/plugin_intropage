@@ -3,7 +3,7 @@
 
 /*
  * Full-width panels and the dense dashboard layout. The fixture is written
- * from the real class helpers (tests/Unit/IntropageDashboardLayoutTest.php
+ * from the real class helpers (tests/Unit/IntropageDenseLayoutTest.php
  * keeps it in step), so these tests lay out exactly what the plugin prints.
  */
 
