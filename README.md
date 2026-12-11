@@ -251,10 +251,17 @@ are chosen with the tabs above the panels. The tools are in the bar above:
   the icon with the minus sign hides or shows the red, yellow and green
   squares.
 
+Each dashboard keeps its own layout. Moving a panel or making it higher or
+lower is saved at once and changes only the dashboard it was done on, so the
+same panel can sit in a different place, or have a different height, on
+another dashboard. A panel added to a dashboard starts with the panel's default
+order and height.
+
 A shared dashboard shows up in the Actions list of the other users as "Use
-shared dashboard". Using it copies the panels with their current data into a new
-dashboard of that user; panels the user has no permission for are removed again
-when the dashboard is opened. A dashboard without panels cannot be shared.
+shared dashboard". Using it copies the panels with their current data, order
+and heights into a new dashboard of that user; panels the user has no
+permission for are removed again when the dashboard is opened. A dashboard
+without panels cannot be shared.
 
 The Actions list can also move the dashboard: "Display Intropage in Console"
 shows it below the Cacti console, "Display Intropage in Tab as Default Page"
@@ -404,6 +411,11 @@ The installation creates these tables: `plugin_intropage_panel_definition`,
 `plugin_intropage_trends`. `plugin_intropage_panel_registration` holds panels
 published by other plugins through the
 [registration API](#registering-panels-from-another-plugin).
+`plugin_intropage_panel_dashboard` places a panel on a dashboard and holds its
+order (`priority`) and `height` there; an empty height uses the height stored
+in `plugin_intropage_panel_data`, which, with its priority, is the default for
+new placements. Upgraded installations copy those values into the placements
+that exist already.
 
 ## How to add new Panel Libraries and Panels?
 

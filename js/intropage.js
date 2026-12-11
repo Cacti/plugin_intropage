@@ -370,6 +370,7 @@ function initPage() {
 					header: 'false',
 					intropage_action: action,
 					panel_id: panel_id,
+					dashboard_id: dashboard_id,
 					__csrf_magic: csrfMagicToken
 				};
 
@@ -643,7 +644,7 @@ function reload_panel(panel_id, forced_update, refresh) {
 		$('#panel_'+panel_id).find('.panel_wrapper').fadeIn('slow');
 	}
 
-	var url = urlPath+'plugins/intropage/intropage.php?action=reload&force='+forced_update+'&panel_id='+panel_id;
+	var url = urlPath+'plugins/intropage/intropage.php?action=reload&force='+forced_update+'&panel_id='+panel_id+'&dashboard_id='+dashboard_id;
 
 	return $.get(url)
 	.done(function(data) {

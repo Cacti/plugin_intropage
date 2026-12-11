@@ -135,7 +135,7 @@ function display_information(): bool {
 	}
 
 	// User allowed panels
-	$panels = db_fetch_assoc_prepared("SELECT pd.*, pda.priority AS user_priority
+	$panels = db_fetch_assoc_prepared("SELECT pd.*, COALESCE(pda.priority, pd.priority) AS user_priority
 		FROM plugin_intropage_panel_data AS pd
 		INNER JOIN plugin_intropage_panel_dashboard AS pda
 		ON pd.id = pda.panel_id
@@ -143,7 +143,7 @@ function display_information(): bool {
 		AND pda.dashboard_id = ?
 		AND pd.panel_id != 'favourite_graph'
 		UNION
-		SELECT t3.*, t4.priority AS user_priority
+		SELECT t3.*, COALESCE(t4.priority, t3.priority) AS user_priority
 		FROM plugin_intropage_panel_data as t3
 		INNER JOIN plugin_intropage_panel_dashboard AS t4
 		ON t3.id = t4.panel_id

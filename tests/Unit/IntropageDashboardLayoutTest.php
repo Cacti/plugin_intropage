@@ -1,0 +1,215 @@
+<?php
+/*
+ +-------------------------------------------------------------------------+
+ | Copyright (C) 2004-2026 The Cacti Group                                 |
+ +-------------------------------------------------------------------------+
+ | Cacti: The Complete RRDtool-based Graphing Solution                     |
+ +-------------------------------------------------------------------------+
+*/
+
+/*
+ * Every dashboard keeps its own layout: the order and height of a panel live
+ * on its plugin_intropage_panel_dashboard placement, with the panel data row
+ * only supplying the defaults for new placements.
+ */
+
+require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/database.php';
+
+/**
+ * Scripts the stored height of panels: the placement height per dashboard,
+ * falling back to the panel data row height, as the COALESCE query does.
+ *
+ * @param array $data       panel data row id => height
+ * @param array $placements "row:dashboard" => height (null inherits)
+ */
+function intropage_layout_fixture(array $data, array $placements = []): void {
+	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use ($data, $placements) {
+		$GLOBALS['__test_layout_queries'][] = ['sql' => $sql, 'params' => $params];
+
+		if (strpos($sql, 'COALESCE(pda.height, pd.height)') !== false) {
+			[$user_id, $dashboard_id, $row] = $params;
+
+			return $placements["$row:$dashboard_id"] ?? $data[$row] ?? null;
+		}
+
+		if (strpos($sql, 'SELECT panel_id') !== false && strpos($sql, 'FROM plugin_intropage_panel_data') !== false) {
+			return $kind === 'row' ? ['panel_id' => 'alert_host'] : 'alert_host';
+		}
+
+		return $kind === 'assoc' ? [] : '';
+	};
+}
+
+function intropage_layout_writes(string $needle): array {
+	return array_values(array_filter($GLOBALS['__test_db_calls'], fn ($call) => strpos($call['sql'], $needle) !== false));
+}
+
+beforeEach(function () {
+	$GLOBALS['__test_db_calls']       = [];
+	$GLOBALS['__test_layout_queries'] = [];
+	$GLOBALS['__test_request']        = [];
+	$GLOBALS['__test_columns']        = [];
+	$GLOBALS['__test_tables']         = [];
+
+	$_SESSION['sess_user_id'] = 41;
+	$_SESSION['dashboard_id'] = 1;
+});
+
+afterEach(function () {
+	unset($GLOBALS['__test_query'], $GLOBALS['__test_insert_id']);
+
+	$GLOBALS['__test_columns'] = [];
+	$GLOBALS['__test_tables']  = [];
+	$GLOBALS['__test_request'] = [];
+});
+
+describe('placement height', function () {
+	it('reads the height of the panel on the given dashboard', function () {
+		intropage_layout_fixture([7 => 'normal'], ['7:2' => 'triple']);
+
+		expect(intropage_placement_height(7, 41, 2))->toBe('triple')
+			->and(intropage_placement_height(7, 41, 1))->toBe('normal');
+
+		expect($GLOBALS['__test_layout_queries'][0]['params'])->toBe([41, 2, 7]);
+	});
+
+	it('falls back to normal for a missing row or an unknown value', function () {
+		intropage_layout_fixture([7 => 'huge']);
+
+		expect(intropage_placement_height(7, 41, 1))->toBe('normal')
+			->and(intropage_placement_height(8, 41, 1))->toBe('normal');
+	});
+});
+
+describe('resizing a panel', function () {
+	it('grows only the placement on the current dashboard', function () {
+		intropage_layout_fixture([7 => 'normal'], ['7:2' => 'double']);
+
+		intropage_resize_placement(7, 41, 2, true);
+
+		$updates = intropage_layout_writes('UPDATE plugin_intropage_panel_dashboard');
+
+		expect($updates)->toHaveCount(1)
+			->and($updates[0]['params'])->toBe(['triple', 41, 7, 2])
+			->and($updates[0]['sql'])->toContain('AND dashboard_id = ?')
+			->and(intropage_layout_writes('plugin_intropage_panel_data'))->toBe([]);
+	});
+
+	it('shrinks from the inherited panel height', function () {
+		intropage_layout_fixture([7 => 'double']);
+
+		intropage_resize_placement(7, 41, 3, false);
+
+		expect(intropage_layout_writes('UPDATE plugin_intropage_panel_dashboard')[0]['params'])->toBe(['normal', 41, 7, 3]);
+	});
+
+	it('stops at the smallest and the largest height', function () {
+		intropage_layout_fixture([7 => 'normal', 8 => 'triple']);
+
+		intropage_resize_placement(7, 41, 1, false);
+		intropage_resize_placement(8, 41, 1, true);
+
+		expect($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+
+	it('resizes on the posted dashboard', function () {
+		intropage_layout_fixture([7 => 'normal']);
+
+		$GLOBALS['__test_request'] = ['intropage_action' => 'heightmore', 'panel_id' => '7', 'dashboard_id' => '4'];
+
+		intropage_actions();
+
+		expect(intropage_layout_writes('UPDATE plugin_intropage_panel_dashboard')[0]['params'])->toBe(['double', 41, '7', 4]);
+	});
+
+	it('resizes on the session dashboard when none is posted', function () {
+		intropage_layout_fixture([7 => 'double']);
+
+		$_SESSION['dashboard_id']  = 3;
+		$GLOBALS['__test_request'] = ['intropage_action' => 'heightless', 'panel_id' => '7'];
+
+		intropage_actions();
+
+		expect(intropage_layout_writes('UPDATE plugin_intropage_panel_dashboard')[0]['params'])->toBe(['normal', 41, '7', 3]);
+	});
+});
+
+describe('placing a panel', function () {
+	it('starts the placement from the panel data order and height', function () {
+		intropage_add_placement(7, 41, 2);
+
+		$insert = intropage_layout_writes('INSERT INTO plugin_intropage_panel_dashboard')[0];
+
+		expect($insert['sql'])->toContain('COALESCE(?, priority), COALESCE(?, height)')
+			->and($insert['sql'])->toContain('FROM plugin_intropage_panel_data')
+			->and($insert['params'])->toBe([7, 41, 2, null, null, 7]);
+	});
+
+	it('copies the order and height of a shared dashboard', function () {
+		$GLOBALS['__test_insert_id'] = 90;
+		$GLOBALS['__test_query']     = function ($kind, $sql, $params) {
+			if (strpos($sql, 'FROM plugin_intropage_panel_dashboard') !== false) {
+				expect($params)->toBe([5, 12]);
+
+				return [
+					['panel_id' => '30', 'priority' => '88', 'height' => 'triple'],
+					['panel_id' => '31', 'priority' => null, 'height' => null],
+				];
+			}
+
+			return $kind === 'assoc' ? [] : '';
+		};
+
+		intropage_copy_dashboard_panels(12, 5, 41, 3);
+
+		$data    = intropage_layout_writes('INSERT INTO plugin_intropage_panel_data');
+		$inserts = intropage_layout_writes('INSERT INTO plugin_intropage_panel_dashboard');
+
+		expect(array_column($data, 'params'))->toBe([[41, '30'], [41, '31']])
+			->and($data[0]['sql'])->toContain('height')
+			->and(array_column($inserts, 'params'))->toBe([
+				[90, 41, 3, 88, 'triple', 90],
+				[90, 41, 3, null, null, 90],
+			]);
+	});
+});
+
+describe('rendering a dashboard', function () {
+	it('sizes the panel shell with the height on that dashboard', function () {
+		intropage_layout_fixture([7 => 'normal'], ['7:2' => 'double']);
+
+		ob_start();
+		intropage_create_panel(7, 2);
+		$html = ob_get_clean();
+
+		expect($html)->toContain('id="panel_7" class="panel_2_1 grid_item"');
+	});
+});
+
+describe('upgrade to per-dashboard layouts', function () {
+	it('adds the height column and seeds the placements from the panel data', function () {
+		$GLOBALS['__test_tables'] = ['plugin_intropage_panel_dashboard' => true];
+
+		intropage_upgrade_layouts_per_dashboard();
+
+		$update = intropage_layout_writes('UPDATE plugin_intropage_panel_dashboard');
+
+		expect($update)->toHaveCount(1)
+			->and($update[0]['sql'])->toContain('SET pda.height = pd.height')
+			->and($update[0]['sql'])->toContain('IF(IFNULL(pda.priority, 0) = 0, pd.priority, pda.priority)');
+	});
+
+	it('does nothing once the column exists or without the table', function () {
+		$GLOBALS['__test_tables']  = ['plugin_intropage_panel_dashboard' => true];
+		$GLOBALS['__test_columns'] = ['plugin_intropage_panel_dashboard.height' => true];
+
+		intropage_upgrade_layouts_per_dashboard();
+
+		$GLOBALS['__test_tables'] = [];
+
+		intropage_upgrade_layouts_per_dashboard();
+
+		expect($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+});

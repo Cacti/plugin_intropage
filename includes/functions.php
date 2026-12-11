@@ -219,12 +219,135 @@ function intropage_action_add_panel(): void {
 	}
 
 	if ($addpanel != '' && $dashboard_id > 0) {
-		db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
-			(panel_id, user_id, dashboard_id)
-			VALUES (?, ?, ?)',
-			[$addpanel, $_SESSION['sess_user_id'], $dashboard_id]);
+		intropage_add_placement($addpanel, $_SESSION['sess_user_id'], $dashboard_id);
 
 		// Refresh the data if allowed
+	}
+}
+
+/**
+ * Places a panel data row on a dashboard of a user. Unless given, the
+ * placement starts with the order and height stored on the panel data row,
+ * which stay the defaults for new placements while each dashboard keeps its
+ * own layout.
+ *
+ * @param int|string  $panel_id     The plugin_intropage_panel_data row id.
+ * @param int|string  $user_id      The user owning the dashboard.
+ * @param int|string  $dashboard_id The dashboard to place the panel on.
+ * @param int|null    $priority     The placement order, or null to start from
+ *                                  the panel data row's priority.
+ * @param string|null $height       The placement height, or null to start
+ *                                  from the panel data row's height.
+ *
+ * @return void
+ */
+function intropage_add_placement($panel_id, $user_id, $dashboard_id, ?int $priority = null, ?string $height = null): void {
+	db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
+		(panel_id, user_id, dashboard_id, priority, height)
+		SELECT ?, ?, ?, COALESCE(?, priority), COALESCE(?, height)
+		FROM plugin_intropage_panel_data
+		WHERE id = ?',
+		[$panel_id, $user_id, $dashboard_id, $priority, $height, $panel_id]);
+}
+
+/**
+ * Returns the height of a panel on a dashboard: the placement's own height,
+ * else the height stored on the panel data row.
+ *
+ * @param int|string $panel_id     The plugin_intropage_panel_data row id.
+ * @param int|string $user_id      The user owning the dashboard.
+ * @param int|string $dashboard_id The dashboard the panel is shown on.
+ *
+ * @return string One of 'normal', 'double' or 'triple'.
+ */
+function intropage_placement_height($panel_id, $user_id, $dashboard_id): string {
+	$height = db_fetch_cell_prepared('SELECT COALESCE(pda.height, pd.height)
+		FROM plugin_intropage_panel_data AS pd
+		LEFT JOIN plugin_intropage_panel_dashboard AS pda
+		ON pda.panel_id = pd.id
+		AND pda.user_id = ?
+		AND pda.dashboard_id = ?
+		WHERE pd.id = ?',
+		[$user_id, $dashboard_id, $panel_id]);
+
+	return in_array($height, ['normal', 'double', 'triple'], true) ? $height : 'normal';
+}
+
+/**
+ * Grows or shrinks a panel by one height step on one dashboard of a user.
+ * Other dashboards showing the same panel keep their height.
+ *
+ * @param int|string $panel_id     The plugin_intropage_panel_data row id.
+ * @param int|string $user_id      The user owning the dashboard.
+ * @param int|string $dashboard_id The dashboard the panel is resized on.
+ * @param bool       $grow         True to grow, false to shrink.
+ *
+ * @return void
+ */
+function intropage_resize_placement($panel_id, $user_id, $dashboard_id, bool $grow): void {
+	$steps = ['normal', 'double', 'triple'];
+	$step  = (int) array_search(intropage_placement_height($panel_id, $user_id, $dashboard_id), $steps, true) + ($grow ? 1 : -1);
+
+	if (!isset($steps[$step])) {
+		return;
+	}
+
+	db_execute_prepared('UPDATE plugin_intropage_panel_dashboard
+		SET height = ?
+		WHERE user_id = ?
+		AND panel_id = ?
+		AND dashboard_id = ?',
+		[$steps[$step], $user_id, $panel_id, $dashboard_id]);
+}
+
+/**
+ * Returns the dashboard a panel request applies to: the posted dashboard_id,
+ * else the dashboard last shown in this session.
+ *
+ * @return int The dashboard id.
+ */
+function intropage_request_dashboard_id(): int {
+	$dashboard_id = (int) get_filter_request_var('dashboard_id');
+
+	if ($dashboard_id <= 0) {
+		$dashboard_id = (int) ($_SESSION['dashboard_id'] ?? 1);
+	}
+
+	return $dashboard_id;
+}
+
+/**
+ * Copies the panels of a shared dashboard to a dashboard of another user:
+ * each panel gets its own data row for the user, and its placement keeps the
+ * order and height the panel has on the shared dashboard.
+ *
+ * @param int|string $owner_id           The user sharing the dashboard.
+ * @param int|string $owner_dashboard_id The shared dashboard.
+ * @param int|string $user_id            The user receiving the copy.
+ * @param int|string $dashboard_id       The user's new dashboard.
+ *
+ * @return void
+ */
+function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_id, $dashboard_id): void {
+	$placements = db_fetch_assoc_prepared('SELECT panel_id, priority, height
+		FROM plugin_intropage_panel_dashboard
+		WHERE dashboard_id = ?
+		AND user_id = ?',
+		[$owner_dashboard_id, $owner_id]);
+
+	foreach ($placements as $placement) {
+		$result = db_execute_prepared('INSERT INTO plugin_intropage_panel_data
+			(panel_id, user_id, data, priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height)
+			SELECT panel_id, ?, data, priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height
+			FROM plugin_intropage_panel_data
+			WHERE id = ?',
+			[$user_id, $placement['panel_id']]);
+
+		if ($result) {
+			$priority = isset($placement['priority']) ? (int) $placement['priority'] : null;
+
+			intropage_add_placement(db_fetch_insert_id(), $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
+		}
 	}
 }
 
@@ -319,10 +442,7 @@ function intropage_add_command_dashboard(): int {
 		$data_id = intropage_create_panel_data($panel_id);
 
 		if ($data_id > 0) {
-			db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
-				(panel_id, user_id, dashboard_id, priority)
-				VALUES (?, ?, ?, ?)',
-				[$data_id, $user_id, $dashboard_id, $priority]);
+			intropage_add_placement($data_id, $user_id, $dashboard_id, $priority);
 
 			// Fill the panel now rather than leave it empty until the next poll.
 			$qpanel = get_panel($data_id, $user_id);
@@ -481,50 +601,9 @@ function intropage_actions(): void {
 
 	switch ($action) {
 		case 'heightless':
-			if (get_filter_request_var('panel_id')) {
-				$actual_height = db_fetch_cell_prepared('SELECT height
-				FROM plugin_intropage_panel_data
-				WHERE user_id = ?
-				AND id = ?',
-					[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-
-				if ($actual_height == 'double') {
-					db_execute_prepared('UPDATE plugin_intropage_panel_data
-				SET height = "normal"
-				WHERE user_id = ?
-				AND id = ?',
-						[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-				} elseif ($actual_height == 'triple') {
-					db_execute_prepared('UPDATE plugin_intropage_panel_data
-				SET height = "double"
-				WHERE user_id = ?
-				AND id = ?',
-						[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-				}
-			}
-
-			break;
 		case 'heightmore':
 			if (get_filter_request_var('panel_id')) {
-				$actual_height = db_fetch_cell_prepared('SELECT height
-				FROM plugin_intropage_panel_data
-				WHERE user_id = ?
-				AND id = ?',
-					[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-
-				if ($actual_height == 'double') {
-					db_execute_prepared('UPDATE plugin_intropage_panel_data
-				SET height = "triple"
-				WHERE user_id = ?
-				AND id = ?',
-						[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-				} elseif ($actual_height == 'normal') {
-					db_execute_prepared('UPDATE plugin_intropage_panel_data
-				SET height = "double"
-				WHERE user_id = ?
-				AND id = ?',
-						[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-				}
+				intropage_resize_placement(get_request_var('panel_id'), $_SESSION['sess_user_id'], intropage_request_dashboard_id(), $action == 'heightmore');
 			}
 
 			break;
@@ -650,9 +729,7 @@ function intropage_actions(): void {
 
 				$id = db_fetch_insert_id();
 
-				db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
-				(panel_id, user_id, dashboard_id) VALUES ( ?, ?, ?)',
-					[$id, $_SESSION['sess_user_id'], $_SESSION['dashboard_id']]);
+				intropage_add_placement($id, $_SESSION['sess_user_id'], $_SESSION['dashboard_id']);
 			}
 
 			break;
@@ -672,12 +749,8 @@ function intropage_actions(): void {
 					}
 
 					if (!$error) {
-						db_execute_prepared('UPDATE plugin_intropage_panel_data
-						SET priority = ?
-						WHERE user_id = ?
-						AND id = ?',
-							[$priority, $_SESSION['sess_user_id'], $b]);
-
+						// Only this dashboard's placement: panel_data.priority stays
+						// the default order for new placements.
 						db_execute_prepared('UPDATE plugin_intropage_panel_dashboard
 						SET priority = ?
 						WHERE user_id = ?
@@ -814,28 +887,11 @@ function intropage_actions(): void {
 					VALUES (?, ?, ?)',
 						[$_SESSION['sess_user_id'], $new_dashboard_id, $username . '-' . $dashboard['name']]);
 
-					$ids_panels = db_fetch_assoc_prepared('SELECT panel_id
-					FROM plugin_intropage_panel_dashboard
-					WHERE dashboard_id = ? AND user_id = ?',
-						[$value, $value_ext]);
-
-					foreach ($ids_panels as $id_panel) {
-						$result = db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-						(panel_id,user_id,data,priority,refresh_interval,trend_interval,fav_graph_id,fav_graph_timespan)
-						SELECT panel_id, ? ,data,priority,refresh_interval,trend_interval,fav_graph_id,fav_graph_timespan
-						FROM plugin_intropage_panel_data
-						WHERE id = ?',
-							[$_SESSION['sess_user_id'], $id_panel['panel_id']]);
-
-						if ($result) {
-							$last = db_fetch_insert_id();
-
-							db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
-							(panel_id, user_id, dashboard_id)
-							VALUES (?, ?, ?)',
-								[$last, $_SESSION['sess_user_id'], $new_dashboard_id]);
-						}
-					}
+					// The copy ends with a redirect; the copy itself is unit-tested
+					// through intropage_copy_dashboard_panels().
+					// @codeCoverageIgnoreStart
+					intropage_copy_dashboard_panels($value_ext, $value, $_SESSION['sess_user_id'], $new_dashboard_id);
+					// @codeCoverageIgnoreEnd
 
 					raise_message('dashboard_added', __('Dashboard has been added, please wait few poller cycle for data', 'intropage'), MESSAGE_LEVEL_INFO);
 
@@ -1253,6 +1309,8 @@ function intropage_reload_panel(): void {
 
 	$forced_update = get_nfilter_request_var('force') == 'true' ? true : false;
 
+	$height = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], intropage_request_dashboard_id());
+
 	$panel = db_fetch_row_prepared('SELECT *
 		FROM plugin_intropage_panel_data
 		WHERE id = ?
@@ -1297,6 +1355,9 @@ function intropage_reload_panel(): void {
 					// executing its callback.
 					$data = ['alarm' => 'grey', 'data' => __('This panel is unavailable because its required plugin is disabled.', 'intropage')];
 				} else {
+					// Size the content (lines, charts) for this dashboard's height.
+					$qpanel['height'] = $height;
+
 					if ($forced_update || time() > ($qpanel['last'] + $qpanel['refresh'])) {
 						// Reload the data
 						$function($qpanel, $user_id);
@@ -1314,7 +1375,6 @@ function intropage_reload_panel(): void {
 		}
 
 		$name   = isset($data['name']) ? html_escape($data['name']) : __esc('Not Found', 'intropage');
-		$height = $panel['height'] ?? 'normal';
 		$alarm  = isset($data['alarm']) && $data['alarm'] !== '' ? $data['alarm'] : 'grey';
 
 		// View glue: header markup is unit-tested via intropage_panel_header();
@@ -2547,7 +2607,7 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 	$panels = initialize_panel_library();
 	$class  = 'panel_1_1';
 
-	$act_param = db_fetch_row_prepared('SELECT panel_id, height
+	$act_param = db_fetch_row_prepared('SELECT panel_id
 		FROM plugin_intropage_panel_data
 		WHERE id = ?',
 		[$panel_id]);
@@ -2557,15 +2617,14 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 	}
 
 	$panel_type = $act_param['panel_id'];
-	$act_height = $act_param['height'];
 
 	if ($panel_type == 'favourite_graph') {
 		$width  = 'quarter-panel';
 		$height = 'normal';
 	} else {
 		$width = $panels[$panel_type]['width'];
-		// we need actual height from db not from panel definition
-		$height = $act_height ?? 'normal';
+		// this dashboard's height, not the panel definition's
+		$height = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], $dashboard_id);
 	}
 
 	if ($width == 'quarter-panel') {

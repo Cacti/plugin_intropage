@@ -13,6 +13,7 @@
 * dev: Bundle css/card-widgets.css, a byte-identical copy of the Cacti core Card API chart-widget stylesheet (Cacti/cacti#9322, Cacti/cacti#9323), and load it only on cores that do not ship include/css/card-widgets.css, so card bodies can use the shared .cc* chart widgets, including the CSS-only progress ring, on older cores
 * dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row and a dragged card alone in its row no longer jumps up a row, and bind the add-card control once so a re-initialised grid receives added cards
 * dev: Return the resize request and its follow-up panel reload from the Card API onResize hook so a refresh of that panel waits until the resize has landed
+* feature: Keep a separate layout on every dashboard: the order and height of a panel are stored on its dashboard placement (new nullable `height` column on `plugin_intropage_panel_dashboard`, seeded from the panel data on upgrade), so moving or resizing a panel no longer changes the other dashboards that show it; new placements start from the panel's default order and height, and "Use shared dashboard" copies the shared order and heights
 
 --- 5.0 ---
 
