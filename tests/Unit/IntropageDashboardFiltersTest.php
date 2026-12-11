@@ -252,17 +252,64 @@ describe('filter catalog', function () {
 		expect($GLOBALS['__test_db_calls'])->toBe([]);
 	});
 
-	it('renders the Site multi-select with the saved sites selected', function () {
+	it('renders the Site multi-select with All Sites first and the saved sites selected', function () {
 		$GLOBALS['__flt']['request_vars'] = [intropage_filter_vars_row('site_panel', [['name' => 'site', 'type' => 'numeric_list', 'default' => '-1']])];
 		$GLOBALS['__flt']['placed']       = [['panel_id' => 'site_panel']];
 		$GLOBALS['__flt']['saved']        = [['name' => 'site', 'value' => '0,2'], ['name' => 'retired', 'value' => '1']];
 
 		$html = intropage_filter_toolbar(7, 1);
 
-		expect($html)->toContain("<select id='intropage_filter_site' class='intropage_filter multiselect' multiple='multiple' data-filter='site'")
-			->and($html)->toContain("data-none-text='All Sites'")
-			->and($html)->toContain("data-check-all-text='Check All'")
-			->and($html)->toContain("<option value='0' selected='selected'>No Site</option><option value='4'>Brno</option><option value='2' selected='selected'>Prague</option>");
+		expect($html)->toContain("<option value='-1'>All Sites</option><option value='0' selected='selected'>No Site</option><option value='4'>Brno</option><option value='2' selected='selected'>Prague</option>");
+	});
+
+	it('selects All Sites when the saved value is All or nothing is saved', function () {
+		$GLOBALS['__flt']['request_vars'] = [intropage_filter_vars_row('site_panel', [['name' => 'site', 'type' => 'numeric_list', 'default' => '-1']])];
+		$GLOBALS['__flt']['placed']       = [['panel_id' => 'site_panel']];
+
+		$expected = "<option value='-1' selected='selected'>All Sites</option><option value='0'>No Site</option>";
+
+		expect(intropage_filter_toolbar(7, 1))->toContain($expected);
+
+		intropage_filter_reset_cache();
+		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '-1']];
+
+		expect(intropage_filter_toolbar(7, 1))->toContain($expected);
+	});
+
+	it('uses core select2 when the core ships it and jQuery UI MultiSelect otherwise', function () {
+		$GLOBALS['__flt']['request_vars'] = [intropage_filter_vars_row('site_panel', [['name' => 'site', 'type' => 'numeric_list', 'default' => '-1']])];
+		$GLOBALS['__flt']['placed']       = [['panel_id' => 'site_panel']];
+
+		$base    = sys_get_temp_dir() . '/intropage-filter-' . uniqid();
+		$restore = $GLOBALS['config']['base_path'];
+
+		mkdir($base . '/include/js', 0777, true);
+
+		try {
+			$GLOBALS['config']['base_path'] = $base;
+
+			$legacy = intropage_filter_toolbar(7, 1);
+
+			touch($base . '/include/js/select2.js');
+
+			$select2 = intropage_filter_toolbar(7, 1);
+		} finally {
+			$GLOBALS['config']['base_path'] = $restore;
+
+			@unlink($base . '/include/js/select2.js');
+			@rmdir($base . '/include/js');
+			@rmdir($base . '/include');
+			@rmdir($base);
+		}
+
+		expect($select2)->toContain("<select id='intropage_filter_site' class='intropage_filter select2-multi-count' multiple='multiple' data-filter='site'")
+			->and($select2)->toContain("data-select-all-value='-1' data-select-all-text='All Sites' data-select-count-text='Selected'")
+			->and($select2)->toContain("data-select-zero-value='0' data-select-zero-text='No Site'")
+			->and($select2)->not->toContain('data-none-text')
+			->and($legacy)->toContain("<select id='intropage_filter_site' class='intropage_filter multiselect' multiple='multiple' data-filter='site'")
+			->and($legacy)->toContain("data-none-text='All Sites' data-selected-text='# Selected'")
+			->and($legacy)->not->toContain('select2-multi-count')
+			->and($legacy)->not->toContain('check-all');
 	});
 });
 

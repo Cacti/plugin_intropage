@@ -39,8 +39,9 @@
  * Returns the filters Intropage can render, keyed by the request-variable
  * name a registered panel declares. Every filter value is a numeric list. To
  * add a filter, add an entry here with a translated 'label', the 'all' text
- * shown when nothing is selected, the 'default' value meaning "no filter" and
- * an 'options' callback returning value => label.
+ * of the first option (value -1, no filter), the 'default' value meaning "no
+ * filter", an 'options' callback returning value => label and, optionally,
+ * the 'zero' text of option 0 (shown as the summary when only 0 is selected).
  *
  * @return array Map of filter name => filter definition.
  */
@@ -49,10 +50,26 @@ function intropage_filter_catalog(): array {
 		'site' => [
 			'label'   => __('Site', 'intropage'),
 			'all'     => __('All Sites', 'intropage'),
+			'zero'    => __('No Site', 'intropage'),
 			'default' => '-1',
 			'options' => 'intropage_filter_site_options',
 		],
 	];
+}
+
+/**
+ * Tells whether the running Cacti ships the select2 library, whose
+ * applySkin() turns a select with the select2-multi-count class into an
+ * "N Selected" multi-select. Older releases use jQuery UI MultiSelect.
+ *
+ * @return bool True when include/js/select2.js exists.
+ *
+ * @global array $config Cacti global configuration array.
+ */
+function intropage_filter_select2_supported(): bool {
+	global $config;
+
+	return file_exists($config['base_path'] . '/include/js/select2.js');
 }
 
 /**
@@ -416,8 +433,12 @@ function intropage_filter_title(array $active): string {
 
 /**
  * Builds the filter controls of a dashboard's toolbar: one multi-select per
- * catalog filter declared by a panel on the dashboard, with the saved values
- * selected. Nothing selected means the filter's 'all' state.
+ * catalog filter declared by a panel on the dashboard. Its first option is
+ * the filter's 'all' option (value -1), selected when the saved value is -1
+ * or nothing is saved; otherwise the saved values are selected. On cores that
+ * ship select2 the select carries core's select2-multi-count class (core's
+ * applySkin() turns it into an "N Selected" multi-select), otherwise the
+ * multiselect class for jQuery UI MultiSelect (see js/intropage.js).
  *
  * @param int $user_id      The user owning the dashboard.
  * @param int $dashboard_id The dashboard.
@@ -433,22 +454,38 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 
 	$catalog = intropage_filter_catalog();
 	$saved   = intropage_get_dashboard_filters($user_id, $dashboard_id);
+	$select2 = intropage_filter_select2_supported();
 	$html    = '';
 
 	foreach ($names as $name) {
 		$filter   = $catalog[$name];
-		$selected = $saved[$name] ?? [];
+		$selected = $saved[$name] ?? [-1];
 
-		$html .= "<select id='intropage_filter_" . html_escape($name) . "' class='intropage_filter multiselect' multiple='multiple'" .
+		if (!cacti_sizeof($selected) || in_array(-1, $selected, true)) {
+			$selected = [-1];
+		}
+
+		$html .= "<select id='intropage_filter_" . html_escape($name) . "' class='intropage_filter " . ($select2 ? 'select2-multi-count' : 'multiselect') . "' multiple='multiple'" .
 			" data-filter='" . html_escape($name) . "'" .
 			" title='" . html_escape($filter['label']) . "'" .
-			" aria-label='" . html_escape($filter['label']) . "'" .
-			" data-none-text='" . html_escape($filter['all']) . "'" .
-			" data-selected-text='" . __esc('# Selected', 'intropage') . "'" .
-			" data-check-all-text='" . __esc('Check All', 'intropage') . "'" .
-			" data-uncheck-all-text='" . __esc('Uncheck All', 'intropage') . "'>";
+			" aria-label='" . html_escape($filter['label']) . "'";
 
-		foreach (call_user_func($filter['options']) as $value => $label) {
+		if ($select2) {
+			$html .= " data-select-all-value='-1'" .
+				" data-select-all-text='" . html_escape($filter['all']) . "'" .
+				" data-select-count-text='" . __esc('Selected', 'intropage') . "'";
+
+			if (isset($filter['zero'])) {
+				$html .= " data-select-zero-value='0' data-select-zero-text='" . html_escape($filter['zero']) . "'";
+			}
+		} else {
+			$html .= " data-none-text='" . html_escape($filter['all']) . "'" .
+				" data-selected-text='" . __esc('# Selected', 'intropage') . "'";
+		}
+
+		$html .= '>';
+
+		foreach ([-1 => $filter['all']] + call_user_func($filter['options']) as $value => $label) {
 			$html .= "<option value='" . (int) $value . "'" . (in_array((int) $value, $selected, true) ? " selected='selected'" : '') . '>' . html_escape($label) . '</option>';
 		}
 

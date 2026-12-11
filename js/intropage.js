@@ -473,7 +473,8 @@ function initPage() {
 }
 
 // The value of a dashboard filter multi-select: the selected numbers in
-// ascending order, comma separated, or -1 (no filter) when none is selected.
+// ascending order, comma separated, or -1 (no filter) when none or the "All"
+// option (-1) is selected.
 function intropage_filter_value(filter) {
 	var values = ($(filter).val() || []).map(function(value) {
 		return Number.parseInt(value, 10);
@@ -483,17 +484,41 @@ function intropage_filter_value(filter) {
 		return a - b;
 	});
 
-	return values.length ? values.join(',') : '-1';
+	return (values.length && values.indexOf(-1) === -1) ? values.join(',') : '-1';
 }
 
-// Wire the dashboard filters (e.g. select#intropage_filter_site): enhance them
-// with jQuery UI MultiSelect when Cacti ships it, else keep the native multiple
-// select, and save the selection once it is closed (or changed) without a Save
-// button.
+// Apply the "All" option rules to a filter selection: picking All (-1)
+// clears every other option, picking any other option clears All, and an
+// empty selection becomes All. previous and current are arrays of strings.
+function intropage_filter_normalize(previous, current) {
+	var added = current.filter(function(value) {
+		return previous.indexOf(value) === -1;
+	});
+
+	if (added.indexOf('-1') !== -1) {
+		return ['-1'];
+	}
+
+	var rest = current.filter(function(value) {
+		return value !== '-1';
+	});
+
+	return rest.length ? rest : ['-1'];
+}
+
+// Wire the dashboard filters (e.g. select#intropage_filter_site) and save the
+// selection once per change, without a Save button:
+// - select2-multi-count: Cacti core's applySkin() builds the "N Selected"
+//   select2; enforce the All rules on select2:select/unselect and save when
+//   the dropdown closes with a changed selection.
+// - multiselect: jQuery UI MultiSelect without its header; enforce the rules
+//   after each click and save on close.
+// - otherwise the native multiple select; enforce and save on change.
 function intropage_init_filters() {
 	$('select.intropage_filter').each(function() {
-		var filter = $(this);
-		var saved  = intropage_filter_value(filter);
+		var filter   = $(this);
+		var saved    = intropage_filter_value(filter);
+		var previous = filter.val() || [];
 
 		function apply() {
 			var value = intropage_filter_value(filter);
@@ -504,23 +529,83 @@ function intropage_init_filters() {
 			}
 		}
 
-		if (typeof $.fn.multiselect === 'function') {
+		filter.off('.intropageFilter');
+
+		if (filter.hasClass('select2-multi-count') && typeof $.fn.select2 === 'function') {
+			filter.on('select2:select.intropageFilter', function(event) {
+				var instance = filter.data('select2');
+
+				if (!instance) {
+					return;
+				}
+
+				// Unselect through select2's own event bus so the open dropdown's
+				// checkboxes redraw along with the selection.
+				if (String(event.params.data.id) === '-1') {
+					filter.find('option:selected').not('[value="-1"]').each(function() {
+						instance.trigger('unselect', { data: { id: this.value, text: this.text, element: this } });
+					});
+				} else {
+					var all = filter.find('option[value="-1"]:selected');
+
+					if (all.length) {
+						instance.trigger('unselect', { data: { id: '-1', text: all.text(), element: all[0] } });
+					}
+				}
+
+				if (instance.results && instance.results.setClasses) {
+					instance.results.setClasses();
+				}
+			}).on('select2:unselect.intropageFilter', function() {
+				var instance = filter.data('select2');
+				var all      = filter.find('option[value="-1"]');
+
+				if (instance && all.length && filter.find('option:selected').length === 0) {
+					instance.trigger('select', { data: { id: '-1', text: all.text(), element: all[0] } });
+				}
+
+				if (instance && instance.results && instance.results.setClasses) {
+					instance.results.setClasses();
+				}
+			}).on('select2:close.intropageFilter', function() {
+				// Defer past select2's own close teardown.
+				setTimeout(apply, 0);
+			});
+		} else if (filter.hasClass('multiselect') && typeof $.fn.multiselect === 'function') {
 			filter.multiselect({
 				noneSelectedText: filter.data('noneText'),
 				selectedText: filter.data('selectedText'),
-				checkAllText: filter.data('checkAllText'),
-				uncheckAllText: filter.data('uncheckAllText'),
 				selectedList: 2,
-				header: true,
+				header: false,
 				height: 'auto',
+				click: function() {
+					// The widget updates the select after this callback returns.
+					setTimeout(function() {
+						var current    = filter.val() || [];
+						var normalized = intropage_filter_normalize(previous, current);
+
+						if (normalized.join(',') !== current.join(',')) {
+							filter.val(normalized);
+							filter.multiselect('refresh');
+						}
+
+						previous = normalized;
+					}, 0);
+				},
 				close: apply
 			});
 		} else {
-			filter.off('change.intropage').on('change.intropage', apply);
+			filter.on('change.intropageFilter', function() {
+				var normalized = intropage_filter_normalize(previous, filter.val() || []);
+
+				filter.val(normalized);
+				previous = normalized;
+
+				apply();
+			});
 		}
 	});
 }
-
 // Save a dashboard filter value, then reload the panels on this dashboard that
 // declare the filter so they render for the new selection.
 function intropage_save_filter(name, value) {

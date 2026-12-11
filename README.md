@@ -563,14 +563,19 @@ Supported request variable types:
 ### Dashboard filters and `$panel['vars']`
 
 Some `request_vars` names are dashboard filters Intropage knows how to render.
-Today that is `site`: a multi-select of the Cacti sites (ordered by name) with
-"No Site" first. A dashboard shows a filter in its toolbar, next to the
-Panels menu, only while at least one panel placed on it comes from a
-registration declaring that variable name; other names are not rendered.
+Today that is `site`: a multi-select whose options are "All Sites", "No Site"
+and then the Cacti sites ordered by name. A dashboard shows a filter in its
+toolbar, next to the Panels menu, only while at least one panel placed on it
+comes from a registration declaring that variable name; other names are not
+rendered. On Cacti versions that ship select2 the filter is core's
+"N Selected" multi-select (class `select2-multi-count`); older versions get
+jQuery UI MultiSelect without its check/uncheck-all header.
 
-* **Site values** — `-1` (or nothing selected) means All Sites, `0` means
-  devices without a site and a positive number is a site id; `0` and site ids
-  can be combined.
+* **Site values** — `-1` (All Sites, also an empty selection) means no
+  filter, `0` means devices without a site and a positive number is a site id;
+  `0` and site ids can be combined. Choosing All Sites clears the other
+  options, choosing any other option clears All Sites, and clearing every
+  option selects All Sites again.
 * **Saving** — the selection is saved as soon as the multi-select closes (no
   Save button), per user and dashboard, in
   `plugin_intropage_dashboard_filter`. Removing the dashboard or the user
