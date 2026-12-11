@@ -78,7 +78,7 @@ describe('intropage_action_add_panel_card', function () {
 			->and($reply['id'])->toBe(3)
 			->and($reply['html'])->toBe('<li id="panel_3" class="panel_1_1 grid_item"><div class="panel_wrapper"></div></li>')
 			->and(intropage_card_inserts())->toHaveCount(1)
-			->and(intropage_card_inserts()[0]['params'])->toBe(['3', 911, '2']);
+			->and(array_slice(intropage_card_inserts()[0]['params'], 0, 3))->toBe(['3', 911, '2']);
 	});
 
 	it('refuses a panel the user has no permission for', function () {

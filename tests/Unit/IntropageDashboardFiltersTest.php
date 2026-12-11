@@ -60,7 +60,7 @@ function intropage_filter_router(string $kind, string $sql, array $params) {
 			return $f['stored'];
 		}
 
-		if ($has('SELECT panel_id, height')) {
+		if ($has('SELECT panel_id')) {
 			return $f['create_row'];
 		}
 
