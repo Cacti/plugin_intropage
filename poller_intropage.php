@@ -116,6 +116,10 @@ intropage_sync_core_registrations();
 // Drop panel registrations whose owning third-party plugin is gone
 intropage_prune_stale_registrations();
 
+// Publish registrations a plugin made during its own install, before its
+// plugin_config row existed
+intropage_publish_pending_registrations();
+
 $stats = intropage_gather_stats();
 
 $poller_end = microtime(true);

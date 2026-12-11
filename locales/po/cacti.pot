@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-12-02 22:51+0000\n"
+"POT-Creation-Date: 2026-12-11 12:24-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Cacti Developers <developers@cacti.net>>\n"
 "Language-Team: Cacti Developers <developers@cacti.net>\n"
@@ -261,6 +261,31 @@ msgstr ""
 
 #: includes/countries.php
 msgid "World"
+msgstr ""
+
+#: includes/filters.php panellib/mactrack.php
+msgid "Site"
+msgstr ""
+
+#: includes/filters.php
+msgid "All Sites"
+msgstr ""
+
+#: includes/filters.php
+msgid "No Site"
+msgstr ""
+
+#: includes/filters.php
+#, php-format
+msgid "Filtered by %s"
+msgstr ""
+
+#: includes/filters.php
+msgid "Selected"
+msgstr ""
+
+#: includes/filters.php
+msgid "# Selected"
 msgstr ""
 
 #: includes/functions.php
@@ -2066,10 +2091,6 @@ msgstr ""
 
 #: panellib/mactrack.php panellib/thold.php
 msgid "You don't have plugin permission"
-msgstr ""
-
-#: panellib/mactrack.php
-msgid "Site"
 msgstr ""
 
 #: panellib/mactrack.php
