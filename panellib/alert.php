@@ -68,6 +68,26 @@ function register_alert(): array {
 	return $panels;
 }
 
+/**
+ * Merges the host alert query results, skipping any query that failed and
+ * returned false so one bad query cannot break the whole panel.
+ *
+ * @param array|false ...$results The db_fetch_assoc*() results to merge.
+ *
+ * @return array The rows of every query that succeeded, in order.
+ */
+function alert_merge_rows(array|false ...$results): array {
+	$rows = [];
+
+	foreach ($results as $result) {
+		if (is_array($result)) {
+			$rows = array_merge($rows, $result);
+		}
+	}
+
+	return $rows;
+}
+
 // ------------------------------------ alert host -----------------------------------------------------
 /**
  * Data-update function for the 'alert_host' panel: gathers recently
@@ -94,11 +114,7 @@ function alert_host($panel, $user_id): void {
 
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period($user_id);
 
 	$panel['alarm'] = 'grey';
 
@@ -127,23 +143,25 @@ function alert_host($panel, $user_id): void {
 			ORDER BY status_rec_date DESC
 			LIMIT " . $lines);
 
-		$sql_host_fall = db_fetch_assoc("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Falling' AS state
+		$sql_host_fall = db_fetch_assoc_prepared("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Falling' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status = 3 AND status_fail_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status = 3 AND status_fail_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_fail_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$sql_host_down = db_fetch_assoc("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Down' AS state
+		$sql_host_down = db_fetch_assoc_prepared("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Down' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status = 1 AND status_fail_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status = 1 AND status_fail_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_fail_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$result = array_merge($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
+		$result = alert_merge_rows($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
 
 		$panel['data'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
@@ -233,11 +251,7 @@ function alert_host($panel, $user_id): void {
 function alert_host_detail(): array {
 	global $config, $console_access;
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 
 	$panel = [
 		'name'   => __('Host alerts', 'intropage'),
@@ -255,39 +269,43 @@ function alert_host_detail(): array {
 	if ($allowed_devices !== false || $simple_perms) {
 		$console_access = get_console_access($_SESSION['sess_user_id']);
 
-		$sql_host_reco = db_fetch_assoc("SELECT id, description, status_rec_date as chdate, UNIX_TIMESTAMP(status_rec_date) AS secs, 'Recovering' AS state
+		$sql_host_reco = db_fetch_assoc_prepared("SELECT id, description, status_rec_date as chdate, UNIX_TIMESTAMP(status_rec_date) AS secs, 'Recovering' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status_event_count > 0 AND status = 2 AND status_rec_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status_event_count > 0 AND status = 2 AND status_rec_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_rec_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$sql_host_up = db_fetch_assoc("SELECT id, description, status_rec_date as chdate, UNIX_TIMESTAMP(status_rec_date) AS secs, 'Up' AS state
+		$sql_host_up = db_fetch_assoc_prepared("SELECT id, description, status_rec_date as chdate, UNIX_TIMESTAMP(status_rec_date) AS secs, 'Up' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status_event_count = 0 AND status = 3 AND status_rec_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status_event_count = 0 AND status = 3 AND status_rec_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_rec_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$sql_host_fall = db_fetch_assoc("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Falling' AS state
+		$sql_host_fall = db_fetch_assoc_prepared("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Falling' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status = 3 AND status_fail_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status = 3 AND status_fail_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_fail_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$sql_host_down = db_fetch_assoc("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Down' AS state
+		$sql_host_down = db_fetch_assoc_prepared("SELECT id, description, status_fail_date as chdate, UNIX_TIMESTAMP(status_fail_date) AS secs, 'Down' AS state
 			FROM host
 			WHERE disabled != 'on'
 			$host_cond
-			AND status = 1 AND status_fail_date > DATE_SUB(now(), INTERVAL " . $important_period . ' SECOND)
+			AND status = 1 AND status_fail_date > DATE_SUB(now(), INTERVAL ? SECOND)
 			ORDER BY status_fail_date DESC
-			LIMIT ' . $lines);
+			LIMIT " . $lines,
+			[$important_period]);
 
-		$result = array_merge($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
+		$result = alert_merge_rows($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
 
 		if (cacti_sizeof($result)) {
 			$panel['detail'] = '<table class="cactiTable">' .

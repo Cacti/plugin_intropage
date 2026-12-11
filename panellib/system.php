@@ -357,6 +357,20 @@ function admin_alert($panel, $user_id): void {
 }
 
 /**
+ * Returns the combined data size in bytes of the Boost output table and its
+ * archive tables. The tables come and go while Boost renames them, so the
+ * sum is zero rather than empty when none exists at that moment.
+ *
+ * @return int The total data_length of the Boost tables, in bytes.
+ */
+function boost_table_size(): int {
+	return (int) db_fetch_cell("SELECT IFNULL(SUM(data_length), 0)
+		FROM INFORMATION_SCHEMA.TABLES
+		WHERE table_schema = SCHEMA()
+		AND (table_name LIKE 'poller_output_boost_arch_%' OR table_name = 'poller_output_boost')");
+}
+
+/**
  * Trend-collection function for the 'boost_history' panel: records a
  * snapshot of Boost plugin processing statistics (e.g. pending item
  * count) into plugin_intropage_trends. Called from
@@ -365,14 +379,10 @@ function admin_alert($panel, $user_id): void {
  * @return void
  */
 function boost_history_trend(): void {
-	$data_length = db_fetch_cell("SELECT data_length
-		FROM INFORMATION_SCHEMA.TABLES WHERE table_schema=SCHEMA()
-		AND (table_name LIKE 'poller_output_boost_arch_%' OR table_name LIKE 'poller_output_boost')");
-
 	db_execute_prepared('INSERT INTO plugin_intropage_trends
 		(name, value, user_id)
 		VALUES ("boost_mem_size", ?, 0)',
-		[$data_length]);
+		[boost_table_size()]);
 
 	$boost_table_status = db_fetch_assoc("SELECT *
 		FROM INFORMATION_SCHEMA.TABLES WHERE table_schema=SCHEMA()
@@ -460,7 +470,7 @@ function boost_history($panel, $user_id, $timespan = 0): void {
 
 		foreach ($rows as $row) {
 			$graph['line']['label1'][] = $row['date'];
-			$graph['line']['data1'][]  = $row['value'] / 1024;
+			$graph['line']['data1'][]  = (float) $row['value'] / 1024;
 		}
 
 		$rows = db_fetch_assoc_prepared("SELECT cur_timestamp AS `date`, value
@@ -476,7 +486,7 @@ function boost_history($panel, $user_id, $timespan = 0): void {
 
 			foreach ($rows as $row) {
 				$graph['line']['label2'][] = $row['date'];
-				$graph['line']['data2'][]  = $row['value'];
+				$graph['line']['data2'][]  = (float) $row['value'];
 			}
 		} else {
 			unset($graph['line']['label2']);
@@ -621,9 +631,7 @@ function boost($panel, $user_id): void {
 		$panel['alarm'] = 'red';
 	}
 
-	$data_length = db_fetch_cell("SELECT data_length
-		FROM INFORMATION_SCHEMA.TABLES WHERE table_schema=SCHEMA()
-		AND (table_name LIKE 'poller_output_boost_arch_%' OR table_name LIKE 'poller_output_boost')");
+	$data_length = boost_table_size();
 
 	$panel['data'] .= '<tr><td><hr></td></tr>';
 
