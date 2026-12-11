@@ -1888,6 +1888,7 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
 		LIMIT ' . $limit);
 
 	intropage_purge_orphan_filters($limit);
+	intropage_purge_render_cache($limit);
 }
 
 /**

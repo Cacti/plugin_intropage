@@ -257,6 +257,95 @@ describe('serving a panel at the dashboard height', function () {
 	});
 });
 
+describe('reusing a transient render', function () {
+	beforeEach(function () {
+		$GLOBALS['__test_layout_rendered'] = [];
+		$GLOBALS['__test_cache_rows']      = [];
+		$GLOBALS['__test_cache_reads']     = [];
+		$GLOBALS['__test_query']           = function ($kind, $sql, $params) {
+			if (strpos($sql, 'FROM plugin_intropage_panel_render_cache') !== false) {
+				$GLOBALS['__test_cache_reads'][] = ['sql' => $sql, 'params' => $params];
+
+				return $GLOBALS['__test_cache_rows'][implode('|', array_slice($params, 0, 3))] ?? [];
+			}
+
+			if ($kind === 'row' && strpos($sql, 'SELECT id, data, alarm') !== false) {
+				return ['id' => 7, 'data' => 'stored double rows', 'alarm' => 'green'];
+			}
+
+			return $kind === 'assoc' || $kind === 'row' ? [] : '';
+		};
+	});
+
+	$panel = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 600];
+
+	it('serves a render cached within the refresh interval without running the panel', function () use ($panel) {
+		$hash = sha1('[]');
+
+		$GLOBALS['__test_cache_rows']["7|normal|$hash"] = ['data' => '<script ###INTROPAGE_CSP_NONCE###>cached</script>', 'alarm' => 'yellow'];
+
+		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, false, 7, 1, 'normal');
+
+		expect($GLOBALS['__test_layout_rendered'])->toBe([])
+			->and($data['data'])->toBe('<script >cached</script>')
+			->and($data['alarm'])->toBe('yellow')
+			->and($GLOBALS['__test_cache_reads'][0]['sql'])->toContain('rendered_at > NOW() - INTERVAL ? SECOND')
+			->and($GLOBALS['__test_cache_reads'][0]['params'])->toBe([7, 'normal', $hash, 600])
+			->and($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+
+	it('renders and caches when nothing fresh is cached', function () use ($panel) {
+		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, false, 7, 1, 'normal');
+
+		$hash  = sha1('[]');
+		$put   = intropage_layout_writes('REPLACE INTO plugin_intropage_panel_render_cache');
+		$prune = intropage_layout_writes('DELETE FROM plugin_intropage_panel_render_cache');
+
+		expect($GLOBALS['__test_layout_rendered'])->toHaveCount(1)
+			->and($data['data'])->toBe('rows for normal')
+			->and($put[0]['params'])->toBe([7, 'normal', $hash, 'rows for normal', 'red'])
+			->and($prune[0]['params'])->toBe([7, 600])
+			->and(intropage_layout_writes('UPDATE plugin_intropage_panel_data'))->toBe([]);
+	});
+
+	it('re-renders a forced reload even when a render is cached', function () use ($panel) {
+		$GLOBALS['__test_cache_rows']['7|normal|' . sha1('[]')] = ['data' => 'cached', 'alarm' => 'yellow'];
+
+		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, true, 7, 1, 'normal');
+
+		expect($GLOBALS['__test_cache_reads'])->toBe([])
+			->and($GLOBALS['__test_layout_rendered'])->toHaveCount(1)
+			->and($data['data'])->toBe('rows for normal')
+			->and(intropage_layout_writes('REPLACE INTO plugin_intropage_panel_render_cache'))->toHaveCount(1);
+	});
+
+	it('keeps separate entries per height and per filter values', function () use ($panel) {
+		$normal   = intropage_render_cache_key($panel + ['vars' => []]);
+		$triple   = intropage_render_cache_key(['height' => 'triple'] + $panel + ['vars' => []]);
+		$filtered = intropage_render_cache_key($panel + ['vars' => ['site' => [2]]]);
+
+		expect($normal[1])->toBe('double')
+			->and($triple[1])->toBe('triple')
+			->and($normal[2])->toBe($triple[2])
+			->and($filtered[2])->not->toBe($normal[2])
+			->and($filtered[0])->toBe(7);
+	});
+
+	it('prunes stale and orphaned renders once the table exists', function () {
+		intropage_purge_render_cache(50);
+
+		expect($GLOBALS['__test_db_calls'])->toBe([]);
+
+		$GLOBALS['__test_tables'] = ['plugin_intropage_panel_render_cache' => true];
+
+		intropage_purge_render_cache(50);
+
+		expect($GLOBALS['__test_db_calls'][0]['sql'])->toContain('INTERVAL 1 DAY')
+			->and($GLOBALS['__test_db_calls'][0]['sql'])->toContain('NOT IN (SELECT id FROM plugin_intropage_panel_data)')
+			->and($GLOBALS['__test_db_calls'][0]['sql'])->toContain('LIMIT 50');
+	});
+});
+
 describe('rendering a dashboard', function () {
 	it('sizes the panel shell with the height on that dashboard', function () {
 		intropage_layout_fixture([7 => 'normal'], ['7:2' => 'double']);

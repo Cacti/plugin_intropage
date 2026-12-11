@@ -43,6 +43,30 @@ function intropage_drop_database(): void {
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_user_group_auth');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_panel_registration');
 	db_execute('DROP TABLE IF EXISTS plugin_intropage_dashboard_filter');
+	db_execute('DROP TABLE IF EXISTS plugin_intropage_panel_render_cache');
+}
+
+/**
+ * Creates the plugin_intropage_panel_render_cache table, which keeps transient
+ * panel renders (at a dashboard's own height or with an active filter) per
+ * panel data row, height and filter values, so a reload within the panel's
+ * refresh interval reuses the render. A no-op when the table exists, so the
+ * install and the upgrade path both call it.
+ *
+ * @return void
+ */
+function intropage_create_panel_render_cache_table(): void {
+	$data              = [];
+	$data['columns'][] = ['name' => 'panel_data_id', 'type' => 'int(11)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'height', 'type' => 'varchar(10)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'vars_hash', 'type' => 'char(40)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'data', 'type' => 'mediumtext', 'NULL' => true];
+	$data['columns'][] = ['name' => 'alarm', 'type' => 'varchar(10)', 'NULL' => false, 'default' => 'grey'];
+	$data['columns'][] = ['name' => 'rendered_at', 'type' => 'timestamp', 'NULL' => false, 'default' => 'CURRENT_TIMESTAMP'];
+	$data['type']      = 'InnoDB';
+	$data['primary']   = 'panel_data_id`, `height`, `vars_hash';
+	$data['comment']   = 'Transient panel renders per height and filter values';
+	api_plugin_db_table_create('intropage', 'plugin_intropage_panel_render_cache', $data);
 }
 
 /**
@@ -309,6 +333,7 @@ function intropage_initialize_database(): void {
 
 	intropage_create_panel_registration_table();
 	intropage_create_dashboard_filter_table();
+	intropage_create_panel_render_cache_table();
 
 	// Seed the registration catalog with the built-in panellib panels so the
 	// Panel Library management page and source prefixes work before the first
@@ -557,4 +582,9 @@ function intropage_upgrade_database(): void {
 	// Self-guarded rather than tied to a version, so installs already recorded
 	// at the current version also gain per-dashboard layouts.
 	intropage_upgrade_layouts_per_dashboard();
+
+	// Cache of transient renders: its own self-guarded step.
+	if (!db_table_exists('plugin_intropage_panel_render_cache')) {
+		intropage_create_panel_render_cache_table();
+	}
 }

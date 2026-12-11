@@ -412,7 +412,8 @@ The installation creates these tables: `plugin_intropage_panel_definition`,
 `plugin_intropage_panel_data`, `plugin_intropage_panel_dashboard`,
 `plugin_intropage_dashboard`, `plugin_intropage_user_auth`,
 `plugin_intropage_user_group_auth`, `plugin_intropage_panel_registration`,
-`plugin_intropage_dashboard_filter` and `plugin_intropage_trends`.
+`plugin_intropage_dashboard_filter`, `plugin_intropage_panel_render_cache` and
+`plugin_intropage_trends`.
 `plugin_intropage_panel_registration` holds panels published by other plugins
 through the [registration API](#registering-panels-from-another-plugin), and
 `plugin_intropage_dashboard_filter` the dashboard filter values of each user
@@ -422,7 +423,11 @@ data (`plugin_intropage_panel_data.data`) is a `MEDIUMTEXT` column.
 order (`priority`) and `height` there; an empty height uses the height stored
 in `plugin_intropage_panel_data`, which, with its priority, is the default for
 new placements. Upgraded installations copy those values into the placements
-that exist already.
+that exist already. `plugin_intropage_panel_render_cache` keeps the renders
+made for a dashboard's own height or an active filter, per panel, height and
+filter values, so a reload within the panel's refresh interval reuses them
+instead of running the panel again; a forced reload renders anew. The poller
+removes renders older than a day.
 
 ## How to add new Panel Libraries and Panels?
 
