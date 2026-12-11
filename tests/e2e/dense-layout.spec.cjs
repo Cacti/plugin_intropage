@@ -8,9 +8,9 @@
  */
 
 const { test, expect } = require('@playwright/test');
-const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { dirname, relative, resolve } = require('node:path');
-const { elementContrast, preparePalette } = require('./theme-helpers.cjs');
+const { existsSync, mkdirSync, readFileSync } = require('node:fs');
+const { dirname, resolve } = require('node:path');
+const { addServedCss, elementContrast, preparePalette, serveFixtures } = require('./theme-helpers.cjs');
 
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
@@ -27,9 +27,7 @@ const severities = {
 };
 
 async function installCss(page, file) {
-	if (!existsSync(file)) return;
-	const path = file.startsWith(root + '/') ? 'plugin/' + relative(root, file) : relative(core, file);
-	await page.addStyleTag({ url: 'http://dense-layout.test/' + path });
+	await addServedCss(page, 'dense-layout.test', root, core, file);
 }
 
 async function loadTheme(page, theme, palette) {
@@ -51,23 +49,7 @@ async function box(page, id) {
 	});
 }
 
-test.beforeEach(async ({ page }) => {
-	await page.coverage.startCSSCoverage({ resetOnNavigation: false });
-	await page.route('http://dense-layout.test/**', route => {
-		const name = new URL(route.request().url()).pathname.slice(1);
-		if (name === 'blank') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' });
-		const base = name.startsWith('plugin/') ? root : core;
-		const path = resolve(base, name.startsWith('plugin/') ? name.slice(7) : name);
-		if (!path.startsWith(base + '/')) return route.abort();
-		return route.fulfill({ path });
-	});
-	await page.goto('http://dense-layout.test/blank');
-});
-
-test.afterEach(async ({ page }, info) => {
-	const coverage = { js: [], css: await page.coverage.stopCSSCoverage() };
-	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify(coverage));
-});
+serveFixtures(test, 'dense-layout.test', root, core);
 
 for (const { theme, palette } of themes) {
 	const name = theme + (palette ? '-' + palette : '');
