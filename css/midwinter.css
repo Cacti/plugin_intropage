@@ -192,3 +192,27 @@ circle {
 	background-color: #e3effa;
 	border-bottom-color: var(--background-navigation);
 }
+
+/*
+ * Card API colours for the dense layout, from the Midwinter palette, so its
+ * cards and card widgets follow the light and dark variants.
+ */
+#panel_container.layout_dense {
+	--cc-card: var(--background);
+	--cc-text: var(--text-color-lighter);
+	--cc-border: var(--border-color);
+	--cc-header-bg: var(--background-lowlight);
+	--cc-header-fg: var(--text-color-lighter);
+}
+
+[data-theme-color='dark'] #panel_container.layout_dense {
+	--cc-sev-up: #4caf79;
+	--cc-sev-warn: #ffcf4d;
+	--cc-sev-down: #ff6b6b;
+}
+
+[data-theme-color='light'] #panel_container.layout_dense {
+	--cc-sev-up: #1b5e20;
+	--cc-sev-warn: #8b6500;
+	--cc-sev-down: #b3261e;
+}

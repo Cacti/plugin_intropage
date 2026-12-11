@@ -10,6 +10,7 @@
 * feature#493: Let plugins draw links between sites on the Site Map through the `intropage_site_map_arcs` hook
 * feature#493: Let the Site Map show the extent of the sites or one country with its neighbours' borders, chosen by the new Site Map Area setting, from bundled Natural Earth country outlines
 * feature#493: Add a stylesheet for the Sentinel theme
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * dev: Bundle css/card-widgets.css, a byte-identical copy of the Cacti core Card API chart-widget stylesheet (Cacti/cacti#9322, Cacti/cacti#9323), and load it only on cores that do not ship include/css/card-widgets.css, so card bodies can use the shared .cc* chart widgets, including the CSS-only progress ring, on older cores
 * dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row and a dragged card alone in its row no longer jumps up a row, and bind the add-card control once so a re-initialised grid receives added cards
 * dev: Return the resize request and its follow-up panel reload from the Card API onResize hook so a refresh of that panel waits until the resize has landed

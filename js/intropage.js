@@ -497,7 +497,7 @@ function testPoller() {
 // resizes immediately, before the server round-trip persists the new height.
 function intropage_resize_card(card, dir) {
 	var $card = $(card);
-	var parts = ($card.attr('class') || '').match(/panel_(\d)_(\d)/);
+	var parts = ($card.attr('class') || '').match(/panel_(\d)_(\d|full)\b/);
 
 	if (!parts) {
 		return null;

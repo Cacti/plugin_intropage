@@ -245,6 +245,12 @@ are chosen with the tabs above the panels. The tools are in the bar above:
   wider panels, and it shares a dashboard. The timespan list next to it sets
   the timespan of the trend charts. These choices are stored per user and the
   defaults come from the Intropage tab of the Cacti settings.
+- The "Actions" list also switches the current dashboard between the standard
+  and the dense layout. The dense layout puts 4 columns on a line (6 with more
+  panels on a line), uses narrower gaps and lines the panels up on a common
+  row height. Each dashboard keeps its own layout, and using a shared dashboard
+  copies its layout. A full-width panel always fills a row of its own, so the
+  panels before it keep their order and any cells left in their row stay empty.
 - Panels can be moved by dragging, made higher or lower, opened in a larger
   detail window, reloaded (if the panel allows it) and disabled. The icon with
   the two squares turns dragging off so text can be copied from a panel, and

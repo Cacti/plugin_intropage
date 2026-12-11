@@ -106,6 +106,7 @@ function display_information(): bool {
 	// Retrieve user settings and defaults
 	$display_important_first = read_user_setting('intropage_display_important_first', read_config_option('intropage_display_important_first'));
 	$display_wide            = read_user_setting('intropage_display_wide', read_config_option('intropage_display_wide'));
+	$layout                  = intropage_dashboard_layout((int) $dashboard_id, (int) $_SESSION['sess_user_id']);
 	$autorefresh             = read_user_setting('intropage_autorefresh', read_config_option('intropage_autorefresh'));
 	$important_period        = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'));
 	$timespan                = read_user_setting('intropage_timespan', read_config_option('intropage_timespan'));
@@ -410,6 +411,14 @@ function display_information(): bool {
 		print "<option value='displaywide_on'>" . __('More panels on a line', 'intropage') . '</option>';
 	}
 
+	if ($layout == 'dense') {
+		print "<option value='layout_standard_" . (int) $dashboard_id . "'>" . __('Standard layout for this dashboard', 'intropage') . '</option>';
+		print "<option value='layout_dense_" . (int) $dashboard_id . "' disabled='disabled'>" . __('Dense layout for this dashboard', 'intropage') . '</option>';
+	} else {
+		print "<option value='layout_standard_" . (int) $dashboard_id . "' disabled='disabled'>" . __('Standard layout for this dashboard', 'intropage') . '</option>';
+		print "<option value='layout_dense_" . (int) $dashboard_id . "'>" . __('Dense layout for this dashboard', 'intropage') . '</option>';
+	}
+
 	print '<option value="" disabled="disabled">─────────────────────────</option>';
 
 	$actual = db_fetch_row_prepared('SELECT shared,
@@ -461,11 +470,7 @@ function display_information(): bool {
 
 	print '<div id="main_container">';
 
-	if ($display_wide == 'on') {
-		print '<ul id="panel_container" class="container_col_4">';
-	} else {
-		print '<ul id="panel_container" class="container_col_3">';
-	}
+	print '<ul id="panel_container" class="' . intropage_panel_container_class($layout, $display_wide == 'on') . '">';
 
 	if (cacti_sizeof($panels) == 0) {
 		print '<table class="cactiTable">';
