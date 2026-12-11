@@ -6,6 +6,8 @@
 * issue#493: Register panels added to the library after install on upgrade and at the next poll, so they can be added to a dashboard without a manual library refresh
 * issue#503: Style the Panel Library Enabled/Disabled pills like the core device status pills, with per-theme colors for Deepness, Dark, Midwinter, Sentinel and Sunrise, and show Disabled in grey rather than red
 * issue: Make the Midwinter light dashboard tabs and breadcrumb legible on Cacti 1.2.x; the selected tab showed near-black text on a dark tab and the links were a pale blue on white
+* issue: Record the Boost History memory trend as the summed size of every Boost table, and zero while Boost is renaming its tables, and draw older empty samples as zero; an empty sample stopped the poller with a TypeError and Cacti disabled the plugin
+* issue: Fall back to the one hour default when the Important Period setting was never saved; the empty value broke the host alert SQL, stopped the poller with a TypeError and Cacti disabled the plugin
 * issue: Escape the log lines shown in the Analyze Cacti Log Details view
 * feature#493: Add the Network Command panels - Network Availability and Average Latency with trend sparklines over the dashboard timespan, Active Incidents (read from breached thresholds when Thold is enabled, or from device status, chosen by the new Incident Source setting), Monitored Devices, a Site Map of Cacti sites drawn on a built-in world outline with no external requests, Degraded Devices and Data Collector Status - and an Actions entry that adds them as a "Network Command" dashboard
 * feature#493: Let plugins draw links between sites on the Site Map through the `intropage_site_map_arcs` hook
@@ -14,6 +16,12 @@
 * dev: Bundle css/card-widgets.css, a byte-identical copy of the Cacti core Card API chart-widget stylesheet (Cacti/cacti#9322, Cacti/cacti#9323), and load it only on cores that do not ship include/css/card-widgets.css, so card bodies can use the shared .cc* chart widgets, including the CSS-only progress ring, on older cores
 * dev: Sync js/cards.js with the Cacti core Card API controller (Cacti/cacti#8928): defer a card refresh until an in-flight grow or shrink settles so it no longer reverts the resize, target drops by row start so a taller card no longer captures a drop in a later row and a dragged card alone in its row no longer jumps up a row, and bind the add-card control once so a re-initialised grid receives added cards
 * dev: Return the resize request and its follow-up panel reload from the Card API onResize hook so a refresh of that panel waits until the resize has landed
+* feature: Show a Site multi-select in the toolbar of a dashboard holding a registered panel that declares the `site` request variable (an exclusive All Sites option first; core's select2 "N Selected" multi-select where Cacti ships select2, else jQuery UI MultiSelect), save the selection per user and dashboard without a Save button, and pass it to the panel's update function as `$panel['vars']`; a filtered panel is rendered for the viewer without storing the result and shows a funnel glyph listing the selected sites
+* feature: Add the `numeric_list` request-variable type for registered panels, validated like Cacti's numeric lists and returned as a list of integers
+* issue: Publish, at the next poll, panels a plugin registered during its own install, before its plugin_config row existed
+* issue: Seed a newly published registered panel as due, so the next poll fills it instead of showing "No Data Present" for a full refresh interval
+* feature: Add a panel without reloading the dashboard: only the new card is appended and loaded, and the filter bar and the Panels menu refresh on their own (also after removing a panel), with a full reload as the fallback
+* issue: Store rendered panel data as MEDIUMTEXT so larger panels are no longer truncated
 
 --- 5.0 ---
 

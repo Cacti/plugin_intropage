@@ -254,6 +254,11 @@ function display_information(): bool {
 	print '<a class="pic" href="' . html_escape("$redirectPage?action=configure") . '"><i class="intro_glyph fa fa-cog"></i></a>';
 	print '&nbsp; &nbsp; ';
 
+	// filters declared by the registered panels on this dashboard (e.g. Site),
+	// in a container that stays in place so adding or removing a panel can
+	// refresh it on its own
+	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
+
 	intropage_addpanel_select($dashboard_id);
 
 	print "<select id='intropage_action_timespan'>";
