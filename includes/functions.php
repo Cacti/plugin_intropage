@@ -142,6 +142,14 @@ function process_page_request_variables(): void {
 
 	if (isset_request_var('intropage_addpanel')) {
 		if ($posted) {
+			if (get_nfilter_request_var('intropage_action') == 'addpanelcard') {
+				// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_add_panel_card().
+				// @codeCoverageIgnoreStart
+				print intropage_action_add_panel_card();
+				exit;
+				// @codeCoverageIgnoreEnd
+			}
+
 			intropage_action_add_panel();
 		}
 	} elseif (isset_request_var('action') && isset_request_var('save_settings')) {
@@ -149,7 +157,8 @@ function process_page_request_variables(): void {
 			intropage_action_settings();
 		}
 	} elseif (isset_request_var('intropage_action')) {
-		if ($posted || get_nfilter_request_var('intropage_action') == 'addpanelselect') {
+		// Rendering the panel select and the filter bar are read-only.
+		if ($posted || in_array(get_nfilter_request_var('intropage_action'), ['addpanelselect', 'filterbar'], true)) {
 			intropage_actions();
 		}
 	} elseif (isset_request_var('intropage_action_timespan')) {
@@ -194,11 +203,13 @@ function intropage_is_post_request(): bool {
  * plugin_intropage_panel_data row for the panel if one doesn't already
  * exist (by panel_id), then associates it with the target dashboard.
  * Called from process_page_request_variables() when the
- * 'intropage_addpanel' request variable is present.
+ * 'intropage_addpanel' request variable is present, and from
+ * intropage_action_add_panel_card().
  *
- * @return void
+ * @return int The plugin_intropage_panel_data row id placed on the
+ *             dashboard, or 0 when the panel was not added.
  */
-function intropage_action_add_panel(): void {
+function intropage_action_add_panel(): int {
 	$dashboard_id = get_filter_request_var('dashboard_id');
 
 	if (is_numeric(get_nfilter_request_var('intropage_addpanel'))) {
@@ -211,13 +222,13 @@ function intropage_action_add_panel(): void {
 			[$addpanel, $_SESSION['sess_user_id']]);
 
 		if (!is_panel_allowed((string) $panel_name)) {
-			return;
+			return 0;
 		}
 	} else {
 		$addpanel = intropage_create_panel_data((string) get_nfilter_request_var('intropage_addpanel'));
 
 		if ($addpanel === 0) {
-			return;
+			return 0;
 		}
 	}
 
@@ -229,6 +240,31 @@ function intropage_action_add_panel(): void {
 
 		// Refresh the data if allowed
 	}
+
+	return ($addpanel != '' && $dashboard_id > 0) ? (int) $addpanel : 0;
+}
+
+/**
+ * Handles intropage_action=addpanelcard: adds the panel exactly like
+ * intropage_action_add_panel() (same validation and permissions) and returns
+ * only the new card's markup, so the dashboard can append it without
+ * reloading the other panels.
+ *
+ * @return string A JSON reply: {"success":true,"id":N,"html":"<li ...>"} or
+ *                {"success":false}.
+ */
+function intropage_action_add_panel_card(): string {
+	$id = intropage_action_add_panel();
+
+	if ($id <= 0) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	ob_start();
+	intropage_create_panel($id, (int) get_filter_request_var('dashboard_id'));
+	$html = (string) ob_get_clean();
+
+	return (string) json_encode(['success' => true, 'id' => $id, 'html' => $html]);
 }
 
 /**
@@ -538,6 +574,12 @@ function intropage_actions(): void {
 			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_filter().
 			// @codeCoverageIgnoreStart
 			print intropage_action_filter((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
+		case 'filterbar':
+			// Prints the filter bar and ends the request; the markup is unit-tested via intropage_filter_bar().
+			// @codeCoverageIgnoreStart
+			print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) get_filter_request_var('dashboard_id'));
 			exit;
 			// @codeCoverageIgnoreEnd
 		case 'droppanel':

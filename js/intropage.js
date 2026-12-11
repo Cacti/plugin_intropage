@@ -22,6 +22,8 @@
 */
 
 // display/hide detail
+var intropage_cards_adapter = null;
+
 $(function() {
 	$('.grid_item').css('background-color', $('body').css('background-color'));
 
@@ -116,11 +118,41 @@ function setupHidden() {
 }
 
 function addPanel() {
+	var panel = $('#intropage_addpanel').val();
+
+	if (!panel || panel == '0') {
+		return;
+	}
+
+	intropage_add_panel_card(panel).catch(function(error) {
+		if (error && error.added) {
+			intropage_reload_dashboard();
+		} else {
+			addPanelFull(panel);
+		}
+	});
+}
+
+// Reload the whole dashboard page, the fallback once a panel was added or
+// removed but the page could not be brought up to date in place.
+function intropage_reload_dashboard() {
+	var url = redirectPage + '?dashboard_id=' + dashboard_id;
+
+	if (typeof loadUrl === 'function') {
+		loadUrl({ url: url });
+	} else {
+		loadPageNoHeader(url + '&header=false');
+	}
+}
+
+// Add a panel with a full dashboard reload: the fallback when the panel
+// cannot be appended in place.
+function addPanelFull(panel) {
 	var post = {
 		header: 'false',
 		dashboard_id: dashboard_id,
 		__csrf_magic: csrfMagicToken,
-		intropage_addpanel: $('#intropage_addpanel').val()
+		intropage_addpanel: panel
 	};
 
 	if (typeof postUrl == 'function') {
@@ -132,6 +164,129 @@ function addPanel() {
 			initPage();
 		});
 	}
+}
+
+// Parse the JSON reply of an intropage action, rejecting anything else (for
+// example a login page after the session expired).
+function intropage_parse_reply(data) {
+	var reply = (typeof data === 'string') ? JSON.parse(data) : data;
+
+	if (!reply || reply.success !== true) {
+		throw new Error('intropage action failed');
+	}
+
+	return reply;
+}
+
+// Add a panel without reloading the dashboard: the server adds it and returns
+// only the new card, which is appended last and bound to the Card API; then
+// only that panel loads, and the filter bar and the Panels menu refresh. The
+// promise rejects when any step fails so the caller can fall back to a full
+// reload. An empty dashboard (welcome text) always takes the full path.
+function intropage_add_panel_card(panel) {
+	var grid = $('#panel_container');
+
+	if (!window.CactiCards || !intropage_cards_adapter || !grid.length || !grid.find('li.grid_item').length) {
+		return Promise.reject(new Error('in-place add unavailable'));
+	}
+
+	var url   = urlPath + 'plugins/intropage/intropage.php';
+	var added = false;
+
+	return Promise.resolve($.post(url, {
+		header: 'false',
+		intropage_action: 'addpanelcard',
+		intropage_addpanel: panel,
+		dashboard_id: dashboard_id,
+		__csrf_magic: csrfMagicToken
+	})).then(function(data) {
+		var reply = intropage_parse_reply(data);
+
+		// From here on the panel is on the dashboard; a failure must never
+		// add it a second time.
+		added = true;
+
+		var card = $($.parseHTML(String(reply.html).trim())).filter('li.grid_item');
+
+		if (!card.length) {
+			throw new Error('no card returned');
+		}
+
+		if (!$('#panel_' + reply.id).length) {
+			card.css('background-color', $('body').css('background-color'));
+			grid.append(card);
+			CactiCards.bindCard(grid[0], intropage_cards_adapter, card[0]);
+
+			// Persist the order with the new card last, as the Card API's own
+			// add path does.
+			intropage_cards_adapter.onLayoutChange(CactiCards.serialize(grid[0], intropage_cards_adapter));
+		}
+
+		reload_panel(reply.id, false, false);
+
+		return Promise.all([intropage_refresh_filterbar(), intropage_refresh_addpanel_select()]);
+	}).catch(function(error) {
+		error = (error instanceof Error) ? error : new Error('add failed');
+		error.added = added;
+
+		throw error;
+	});
+}
+
+// Replace the dashboard's filter area with the current one from the server,
+// so a filter appears or disappears with the panels that declare it, and
+// re-initialize only that area.
+function intropage_refresh_filterbar() {
+	var url = urlPath + 'plugins/intropage/intropage.php?header=false&intropage_action=filterbar&dashboard_id=' + dashboard_id;
+
+	return Promise.resolve($.get(url)).then(function(data) {
+		var bar = $($.parseHTML(String(data).trim())).filter('#intropage_filterbar');
+
+		if (!bar.length || !$('#intropage_filterbar').length) {
+			throw new Error('no filter bar returned');
+		}
+
+		$('#intropage_filterbar').replaceWith(bar);
+
+		intropage_init_filters();
+
+		// Core builds the select2-multi-count control in applySkin(); it skips
+		// controls that are already initialized.
+		if (typeof applySkin === 'function') {
+			applySkin();
+		}
+	});
+}
+
+// Replace the "Panels ..." menu with the current one from the server, so a
+// panel on the dashboard is no longer offered and a removed one is again.
+function intropage_refresh_addpanel_select() {
+	var url = urlPath + 'plugins/intropage/intropage.php?header=false&intropage_action=addpanelselect&dashboard_id=' + dashboard_id;
+
+	return Promise.resolve($.get(url)).then(function(data) {
+		var select = $($.parseHTML(String(data).trim())).filter('select#intropage_addpanel');
+		var old    = $('#intropage_addpanel');
+
+		if (!select.length || !old.length) {
+			throw new Error('no panel menu returned');
+		}
+
+		if (old.data('select2')) {
+			old.select2('destroy');
+		} else if (typeof old.selectmenu === 'function' && old.selectmenu('instance')) {
+			old.selectmenu('destroy');
+		}
+
+		old.replaceWith(select);
+
+		$('#intropage_addpanel').off('change').on('change', function() {
+			addPanel();
+		});
+
+		if (typeof applySkin === 'function') {
+			applySkin();
+		}
+	});
 }
 
 // Navigate to a page with a POST so the request carries Cacti's CSRF token;
@@ -289,7 +444,7 @@ function initPage() {
 	var panelGrid = document.getElementById('panel_container');
 
 	if (panelGrid && window.CactiCards) {
-		CactiCards.init(panelGrid, {
+		intropage_cards_adapter = {
 			cardSelector: '.grid_item',
 			idAttr: 'id',
 
@@ -326,7 +481,6 @@ function initPage() {
 
 			onRemoveCard: function(id) {
 				var panel_id = String(id).split('_').pop();
-				var page = redirectPage + '?intropage_action=droppanel&panel_id=' + panel_id + '&dashboard_id=' + dashboard_id;
 				var drop = {
 					header: 'false',
 					intropage_action: 'droppanel',
@@ -335,26 +489,21 @@ function initPage() {
 					__csrf_magic: csrfMagicToken
 				};
 
-				$.post(redirectPage, drop, function() {
-					var url = page.replace('droppanel', 'addpanelselect&header=false');
+				// The Card API removes the card once the drop is confirmed; then
+				// refresh the Panels menu and the filter bar (a filter disappears
+				// with the last panel declaring it), else reload the page.
+				var request = Promise.resolve($.post(redirectPage, drop));
 
-					$.get(url)
-						.done(function(data) {
-							checkForRedirects(data, url);
-
-							$('#intropage_addpanel').selectmenu('destroy').replaceWith(data);
-							$('#intropage_addpanel').selectmenu().off().on('change', function() {
-								addPanel();
-							});
-
-							applySkin();
-							resizeGraphsPanel();
-							resizeCharts();
-						})
-						.fail(function(data) {
-							getPresentHTTPErrorOrRedirect(data, url);
-						});
+				request.then(function() {
+					return Promise.all([intropage_refresh_addpanel_select(), intropage_refresh_filterbar()]);
+				}).then(function() {
+					resizeGraphsPanel();
+					resizeCharts();
+				}).catch(function() {
+					intropage_reload_dashboard();
 				});
+
+				return request;
 			},
 
 			onResize: function(id, dir, card) {
@@ -399,7 +548,9 @@ function initPage() {
 			maximize: function(id) {
 				intropage_open_details(String(id).split('_').pop());
 			}
-		});
+		};
+
+		CactiCards.init(panelGrid, intropage_cards_adapter);
 	}
 
 	// enable/disable move panel/copy text

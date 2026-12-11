@@ -581,6 +581,15 @@ jQuery UI MultiSelect without its check/uncheck-all header.
   `plugin_intropage_dashboard_filter`. Removing the dashboard or the user
   removes its filters; taking over a shared dashboard copies the owner's.
   After saving, the panels on the dashboard that declare the filter reload.
+* **Adding and removing panels** — the filter area is its own container
+  (`<span id='intropage_filterbar'>`, empty when no filter applies). Adding a
+  panel from the Panels menu does not reload the dashboard: a POST of
+  `intropage_action=addpanelcard` adds it (same checks as before) and returns
+  only its card, which is appended last and loaded on its own; then
+  `intropage_action=filterbar` (GET) refreshes just the filter area and the
+  Panels menu is refreshed. Removing a panel refreshes both the same way, so
+  the Site filter disappears with the last panel declaring it. If any step
+  fails the dashboard falls back to a full reload.
 * **Passing values** — whenever Intropage runs `update_func($panel, $user_id)`
   for a dashboard view (panel load, Reload Panel, auto refresh), it sets
   `$panel['vars']` to the dashboard's saved filter values for the variables the

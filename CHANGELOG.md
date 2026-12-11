@@ -17,6 +17,7 @@
 * feature: Add the `numeric_list` request-variable type for registered panels, validated like Cacti's numeric lists and returned as a list of integers
 * issue: Publish, at the next poll, panels a plugin registered during its own install, before its plugin_config row existed
 * issue: Seed a newly published registered panel as due, so the next poll fills it instead of showing "No Data Present" for a full refresh interval
+* feature: Add a panel without reloading the dashboard: only the new card is appended and loaded, and the filter bar and the Panels menu refresh on their own (also after removing a panel), with a full reload as the fallback
 * issue: Store rendered panel data as MEDIUMTEXT so larger panels are no longer truncated
 
 --- 5.0 ---

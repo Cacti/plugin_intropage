@@ -496,6 +496,21 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 }
 
 /**
+ * Builds the dashboard's filter area: a stable container that is always
+ * present in the toolbar, empty when no panel on the dashboard declares a
+ * catalog filter. Returned on its own by intropage_action=filterbar so the
+ * dashboard can refresh it after a panel is added or removed.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return string The <span id='intropage_filterbar'> markup.
+ */
+function intropage_filter_bar(int $user_id, int $dashboard_id): string {
+	return "<span id='intropage_filterbar'>" . intropage_filter_toolbar($user_id, $dashboard_id) . '</span>';
+}
+
+/**
  * Handles intropage_action=filter: saves a dashboard filter value posted by
  * the toolbar multi-select for the current user, after checking that the
  * dashboard is theirs.
