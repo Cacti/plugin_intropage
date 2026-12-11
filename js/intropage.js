@@ -504,44 +504,7 @@ function initPage() {
 				return request;
 			},
 
-			onResize: function(id, dir, card) {
-				var panel_id = String(id).split('_').pop();
-
-				var change = intropage_resize_card(card, dir);
-
-				if (!change) {
-					return;
-				}
-
-				var action = (dir === 'grow') ? 'heightmore' : 'heightless';
-				var url = urlPath + 'plugins/intropage/intropage.php';
-				var resize = {
-					header: 'false',
-					intropage_action: action,
-					panel_id: panel_id,
-					__csrf_magic: csrfMagicToken
-				};
-
-				// Return the request and its follow-up reload so the Card API holds a
-				// refresh of this panel until the resize has fully landed.
-				var request = $.post(url, resize);
-
-				request.fail(function(data) {
-					// Roll back the optimistic resize, unless an overlapping resize already moved it on.
-					var $card = $(card);
-					if ($card.hasClass(change.to)) {
-						$card.removeClass(change.to).addClass(change.from);
-						$card.attr('data-height', change.from.split('_')[1]);
-						resizeGraphsPanel();
-						resizeCharts();
-					}
-					getPresentHTTPErrorOrRedirect(data, url);
-				});
-
-				return request.then(function() {
-					return reload_panel(panel_id, true, false);
-				});
-			},
+			onResize: intropage_card_resize,
 
 			maximize: function(id) {
 				intropage_open_details(String(id).split('_').pop());
@@ -837,6 +800,53 @@ function intropage_resize_card(card, dir) {
 	resizeCharts();
 
 	return { from: from, to: to };
+}
+
+// Card API onResize hook: resize the card at once, save the new height for
+// this dashboard, then reload the panel body.
+function intropage_card_resize(id, dir, card) {
+	var panel_id = String(id).split('_').pop();
+
+	var change = intropage_resize_card(card, dir);
+
+	if (!change) {
+		return;
+	}
+
+	var action = (dir === 'grow') ? 'heightmore' : 'heightless';
+	var url = urlPath + 'plugins/intropage/intropage.php';
+	var resize = {
+		header: 'false',
+		intropage_action: action,
+		panel_id: panel_id,
+		dashboard_id: dashboard_id,
+		__csrf_magic: csrfMagicToken
+	};
+
+	// Return the request and its follow-up reload so the Card API holds a
+	// refresh of this panel until the resize has fully landed.
+	var request = $.post(url, resize);
+
+	request.fail(function(data) {
+		// Roll back the optimistic resize, unless an overlapping resize already moved it on.
+		var $card = $(card);
+		if ($card.hasClass(change.to)) {
+			$card.removeClass(change.to).addClass(change.from);
+			$card.attr('data-height', change.from.split('_')[1]);
+			resizeGraphsPanel();
+			resizeCharts();
+		}
+		getPresentHTTPErrorOrRedirect(data, url);
+	});
+
+	// reload_panel() has already put the new body in place. Resolve without a
+	// value: the Card API treats a string result as replacement markup for the
+	// whole card and would swap the card for the bare header and body fragment.
+	return request.then(function() {
+		return reload_panel(panel_id, true, false);
+	}).then(function() {
+		return undefined;
+	});
 }
 
 // Open a panel's details view in the shared modal dialog.

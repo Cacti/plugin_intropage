@@ -84,7 +84,7 @@ it('adds a Network Command dashboard with the allowed panels in preset order', f
 		->and($dashboard[0]['params'])->toBe([301, 3, 'Network Command'])
 		->and(array_column(array_column($GLOBALS['__test_saves'], 'row'), 'panel_id'))->toBe(array_values($allowed))
 		->and(array_column(command_dashboard_inserts(), 'params'))->toBe([
-			[40, 301, 3, 7], [40, 301, 3, 6], [40, 301, 3, 5], [40, 301, 3, 4], [40, 301, 3, 3], [40, 301, 3, 2],
+			[40, 301, 3, 7, null, 40], [40, 301, 3, 6, null, 40], [40, 301, 3, 5, null, 40], [40, 301, 3, 4, null, 40], [40, 301, 3, 3, null, 40], [40, 301, 3, 2, null, 40],
 		]);
 
 	// each panel is filled at once rather than at the next poll

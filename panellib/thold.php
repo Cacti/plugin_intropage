@@ -136,11 +136,7 @@ function thold_event($panel, $user_id): void {
 
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period($user_id);
 
 	// Start green so the stepwise escalation ladder below (green -> yellow -> red)
 	// can reach yellow for a log that only contains warning/breach events.

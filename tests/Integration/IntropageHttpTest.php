@@ -750,7 +750,7 @@ function intropage_e2e_probe(string $probe, int $user, int $row): string {
 		case 'login_opts':
 			return (string) intropage_e2e_cell('SELECT login_opts FROM user_auth WHERE id = ?', [$user]);
 		case 'height':
-			return (string) intropage_e2e_cell('SELECT height FROM plugin_intropage_panel_data WHERE id = ?', [$row]);
+			return (string) intropage_e2e_cell('SELECT height FROM plugin_intropage_panel_dashboard WHERE panel_id = ? AND user_id = ? AND dashboard_id = 1', [$row, $user]);
 		case 'panels':
 			return (string) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_data WHERE user_id = ?', [$user]);
 		case 'favourites':
@@ -971,6 +971,83 @@ describe('dashboards', function () {
 		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => "useshared_1_$owner", 'header' => 'false']);
 
 		expect(intropage_e2e_cell('SELECT value FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe('dense');
+	});
+
+	it('copies the filters, the placements and the layout of a shared dashboard together', function () {
+		$owner = intropage_e2e_user_id('e2e_other');
+		$user  = intropage_e2e_user_id('e2e_viewer');
+		$row   = intropage_e2e_seed_panel('e2e_other', 'alert_host');
+
+		intropage_e2e_exec('UPDATE plugin_intropage_panel_dashboard SET priority = 77, height = ? WHERE panel_id = ?', ['double', $row]);
+		intropage_e2e_exec('UPDATE plugin_intropage_dashboard SET shared = 1 WHERE user_id = ?', [$owner]);
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$owner, 'intropage_layout_1', 'dense']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard_filter (user_id, dashboard_id, name, value) VALUES (?, 1, ?, ?)', [$owner, 'site', '2']);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => "useshared_1_$owner", 'header' => 'false']);
+
+		expect(intropage_e2e_cell('SELECT value FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe('dense')
+			->and(intropage_e2e_cell('SELECT value FROM plugin_intropage_dashboard_filter WHERE user_id = ? AND dashboard_id = 2 AND name = ?', [$user, 'site']))->toBe('2')
+			->and(intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe('77/double');
+	});
+
+	it('removes the placements, the filters and the layout with the dashboard', function () {
+		$user = intropage_e2e_user_id('e2e_viewer');
+		$row  = intropage_e2e_seed_panel('e2e_viewer', 'alert_host');
+
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard (user_id, dashboard_id, name, shared) VALUES (?, 2, ?, 0)', [$user, 'Second']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_panel_dashboard (panel_id, user_id, dashboard_id, priority, height) VALUES (?, ?, 2, 5, ?)', [$row, $user, 'double']);
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$user, 'intropage_layout_2', 'dense']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard_filter (user_id, dashboard_id, name, value) VALUES (?, 2, ?, ?)', [$user, 'site', '2']);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'removepage_2', 'header' => 'false']);
+
+		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard_filter WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 1', [$user]))->toBe(1);
+	});
+
+	it('copies the order and height the panels have on the shared dashboard', function () {
+		$owner = intropage_e2e_user_id('e2e_other');
+		$user  = intropage_e2e_user_id('e2e_viewer');
+		$row   = intropage_e2e_seed_panel('e2e_other', 'alert_host');
+
+		intropage_e2e_exec('UPDATE plugin_intropage_panel_dashboard SET priority = 77, height = ? WHERE panel_id = ?', ['triple', $row]);
+		intropage_e2e_exec('UPDATE plugin_intropage_dashboard SET shared = 1 WHERE user_id = ?', [$owner]);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => "useshared_1_$owner", 'header' => 'false']);
+
+		$copy = intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]);
+
+		expect($copy)->toBe('77/triple');
+	});
+
+	it('keeps the order and height of a panel per dashboard', function () {
+		$client = intropage_e2e_client('e2e_viewer');
+		$user   = intropage_e2e_user_id('e2e_viewer');
+		$row    = intropage_e2e_seed_panel('e2e_viewer', 'alert_host');
+
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard (user_id, dashboard_id, name, shared) VALUES (?, 2, ?, 0)', [$user, 'Second']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_panel_dashboard (panel_id, user_id, dashboard_id, priority) VALUES (?, ?, 2, 5)', [$row, $user]);
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'order', 'dashboard_id' => '2', 'xdata' => ["panel_$row"], 'header' => 'false']);
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'heightmore', 'panel_id' => (string) $row, 'dashboard_id' => '2', 'header' => 'false']);
+
+		$placement = fn (int $dashboard) => intropage_e2e_cell('SELECT CONCAT(priority, "/", IFNULL(height, "-")) FROM plugin_intropage_panel_dashboard WHERE panel_id = ? AND user_id = ? AND dashboard_id = ?', [$row, $user, $dashboard]);
+
+		expect($placement(2))->toBe('90/double')
+			->and($placement(1))->toBe('0/-')
+			->and(intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_data WHERE id = ?', [$row]))->toBe('30/normal');
+
+		$stored = fn () => intropage_e2e_cell('SELECT CONCAT(IFNULL(data, ""), "|", last_update) FROM plugin_intropage_panel_data WHERE id = ?', [$row]);
+		$before = $stored();
+
+		$reload = $client->get("action=reload&force=true&header=false&panel_id=$row&dashboard_id=2")['body'];
+
+		expect($reload)->toContain("id=\"heightless_id_$row\"");
+
+		// rendered for the double placement, but the shared stored result is left alone
+		expect($stored())->toBe($before);
 	});
 
 	it('refuses to copy a dashboard that is not shared', function () {
@@ -1448,6 +1525,7 @@ function intropage_e2e_make_legacy_schema(int $user, int $other): void {
 		'ALTER TABLE plugin_intropage_panel_data DROP COLUMN height, DROP COLUMN trend_interval, DROP COLUMN last_trend_update',
 		'ALTER TABLE plugin_intropage_panel_definition DROP COLUMN height, DROP COLUMN trefresh',
 		'ALTER TABLE plugin_intropage_panel_dashboard DROP PRIMARY KEY',
+		'ALTER TABLE plugin_intropage_panel_dashboard DROP COLUMN height',
 		'DROP TABLE plugin_intropage_user_group_auth',
 	] as $alter) {
 		intropage_e2e_exec($alter);
@@ -1500,6 +1578,7 @@ describe('upgrade', function () {
 		$current = (string) parse_ini_file(dirname(__DIR__, 2) . '/INFO', true)['info']['version'];
 		$plugin  = dirname(__DIR__, 2);
 		$tree    = intropage_e2e_throwaway_tree($config['cacti']);
+		$placed  = intropage_e2e_seed_panel('e2e_viewer', 'alert_host');
 
 		intropage_e2e_make_legacy_schema($viewer, $other);
 
@@ -1545,9 +1624,13 @@ describe('upgrade', function () {
 			['plugin_intropage_panel_data', 'trend_interval'],
 			['plugin_intropage_panel_definition', 'height'],
 			['plugin_intropage_panel_definition', 'trefresh'],
+			['plugin_intropage_panel_dashboard', 'height'],
 		] as [$table, $column]) {
 			expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [$table, $column]))->toBe(1);
 		}
+
+		// The placement starts from the order and height of its panel data row
+		expect(intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_dashboard WHERE panel_id = ?', [$placed]))->toBe('30/normal');
 
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', ['plugin_intropage_user_group_auth']))->toBe(1);
 

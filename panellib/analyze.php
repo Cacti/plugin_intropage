@@ -158,11 +158,7 @@ function analyse_login($panel, $user_id): void {
 	global $config;
 
 	$lines            = intropage_get_lines($user_id);
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
+	$important_period = intropage_get_important_period($user_id);
 
 	$flog = db_fetch_cell('SELECT COUNT(*)
 		FROM user_log
@@ -273,14 +269,9 @@ function analyse_log($panel, $user_id): void {
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
 	if (isset($_SESSION['sess_user_id'])) {
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
+		$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 	} else {
-		$admin_user       = read_config_option('admin_user');
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $admin_user);
-	}
-
-	if ($important_period == -1) {
-		$important_period = time();
+		$important_period = intropage_get_important_period((int) read_config_option('admin_user'));
 	}
 
 	$panel['data']  = '';
@@ -1279,14 +1270,9 @@ function analyse_log_detail(): array {
 	global $log;
 
 	if (isset($_SESSION['sess_user_id'])) {
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
+		$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 	} else {
-		$admin_user       = read_config_option('admin_user');
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $admin_user);
-	}
-
-	if ($important_period == -1) {
-		$important_period = time();
+		$important_period = intropage_get_important_period((int) read_config_option('admin_user'));
 	}
 
 	$panel = [
@@ -1455,14 +1441,9 @@ function analyse_login_detail(): array {
 	global $config;
 
 	if (isset($_SESSION['sess_user_id'])) {
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
+		$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
 	} else {
-		$admin_user       = read_config_option('admin_user');
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $admin_user);
-	}
-
-	if ($important_period == -1) {
-		$important_period = time();
+		$important_period = intropage_get_important_period((int) read_config_option('admin_user'));
 	}
 
 	$lines = 20;

@@ -580,12 +580,95 @@ function intropage_transient_take(int $id): ?array {
 }
 
 /**
+ * Returns the render cache key of a transient panel render: the panel data
+ * row, the height it is rendered at and a hash of the filter values passed.
+ *
+ * @param array $panel The panel about to be rendered, with 'id', 'height'
+ *                     and 'vars'.
+ *
+ * @return array{0: int, 1: string, 2: string} Panel data id, height and vars hash.
+ */
+function intropage_render_cache_key(array $panel): array {
+	return [(int) $panel['id'], (string) ($panel['height'] ?? 'normal'), hash('sha256', (string) json_encode($panel['vars'] ?? []))];
+}
+
+/**
+ * Returns a cached transient render made within the panel's refresh interval.
+ *
+ * @param array $key     The key from intropage_render_cache_key().
+ * @param int   $refresh The panel's refresh interval in seconds.
+ *
+ * @return array|null The 'data' and 'alarm' kept, or null when there is no
+ *                    fresh render.
+ */
+function intropage_render_cache_get(array $key, int $refresh): ?array {
+	$row = db_fetch_row_prepared('SELECT data, alarm
+		FROM plugin_intropage_panel_render_cache
+		WHERE panel_data_id = ?
+		AND height = ?
+		AND vars_hash = ?
+		AND rendered_at > NOW() - INTERVAL ? SECOND',
+		array_merge($key, [$refresh]));
+
+	if (!is_array($row) || !cacti_sizeof($row)) {
+		return null;
+	}
+
+	return ['data' => (string) ($row['data'] ?? ''), 'alarm' => (string) ($row['alarm'] ?? 'grey')];
+}
+
+/**
+ * Keeps a transient render for reuse within the panel's refresh interval and
+ * drops the panel's renders that are older than that.
+ *
+ * @param array $key     The key from intropage_render_cache_key().
+ * @param array $result  The 'data' and 'alarm' of the render.
+ * @param int   $refresh The panel's refresh interval in seconds.
+ *
+ * @return void
+ */
+function intropage_render_cache_put(array $key, array $result, int $refresh): void {
+	db_execute_prepared('DELETE FROM plugin_intropage_panel_render_cache
+		WHERE panel_data_id = ?
+		AND rendered_at < NOW() - INTERVAL ? SECOND',
+		[$key[0], $refresh]);
+
+	db_execute_prepared('REPLACE INTO plugin_intropage_panel_render_cache
+		(panel_data_id, height, vars_hash, data, alarm, rendered_at)
+		VALUES (?, ?, ?, ?, ?, NOW())',
+		array_merge($key, [$result['data'], $result['alarm']]));
+}
+
+/**
+ * Drops cached transient renders older than a day or of panel data rows that
+ * no longer exist, a bounded number per call. Companion of
+ * intropage_purge_orphan_rows(), run by the poller.
+ *
+ * @param int $limit The most rows deleted per call.
+ *
+ * @return void
+ */
+function intropage_purge_render_cache(int $limit): void {
+	if (!db_table_exists('plugin_intropage_panel_render_cache')) {
+		return;
+	}
+
+	db_execute('DELETE FROM plugin_intropage_panel_render_cache
+		WHERE rendered_at < NOW() - INTERVAL 1 DAY
+		OR panel_data_id NOT IN (SELECT id FROM plugin_intropage_panel_data)
+		LIMIT ' . max(1, $limit));
+}
+
+/**
  * Runs a panel's update function on behalf of a dashboard view and returns
  * the data to display. The panel receives the dashboard's filter values in
- * $panel['vars']. When a filter is active the panel is rendered transiently
- * (always, since the stored result is unfiltered) and the buffered result is
- * returned along with a 'filtered' description; otherwise the panel is
- * updated and stored as before when forced or due.
+ * $panel['vars']. The stored result is rendered unfiltered at the panel data
+ * row's height (what the poller uses), so when a filter is active or the
+ * panel's height on this dashboard differs, the panel is rendered
+ * transiently at that height and the buffered result is returned (with a
+ * 'filtered' description when filtered) while the stored row stays
+ * untouched; otherwise the panel is updated and stored as before when forced
+ * or due.
  *
  * @param string $function      The panel's update function.
  * @param array  $panel         The panel, as returned by get_panel().
@@ -593,16 +676,20 @@ function intropage_transient_take(int $id): ?array {
  * @param bool   $forced_update Whether the user forced the update.
  * @param int    $viewer_id     The user viewing the dashboard.
  * @param int    $dashboard_id  The dashboard being viewed.
+ * @param string $height        The panel's height on the dashboard being viewed;
+ *                              empty for the panel data row's height.
  *
  * @return array The panel data as returned by get_panel_data(), plus
  *               'filtered' when the result is filtered.
  */
-function intropage_panel_view_data(string $function, array $panel, int $user_id, bool $forced_update, int $viewer_id, int $dashboard_id): array {
+function intropage_panel_view_data(string $function, array $panel, int $user_id, bool $forced_update, int $viewer_id, int $dashboard_id, string $height = ''): array {
 	$state = intropage_panel_filter_state((string) $panel['panel_id'], $viewer_id, $dashboard_id);
 
 	$panel['vars'] = $state['vars'];
 
-	if (!$state['active']) {
+	$resized = $height !== '' && $height !== ($panel['height'] ?? 'normal');
+
+	if (!$state['active'] && !$resized) {
 		if ($forced_update || time() > ($panel['last'] + $panel['refresh'])) {
 			$function($panel, $user_id);
 		}
@@ -610,15 +697,33 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 		return get_panel_data($panel['panel_id'], $user_id);
 	}
 
+	if ($resized) {
+		$panel['height'] = $height;
+	}
+
 	$panel['transient'] = true;
 
-	$function($panel, $user_id);
+	$key    = intropage_render_cache_key($panel);
+	$result = $forced_update ? null : intropage_render_cache_get($key, (int) $panel['refresh']);
 
-	$data   = get_panel_data($panel['panel_id'], $user_id);
-	$result = intropage_transient_take((int) $panel['id']);
-
-	// Never show the shared, unfiltered stored result as filtered.
 	if ($result === null) {
+		$function($panel, $user_id);
+
+		$result = intropage_transient_take((int) $panel['id']);
+
+		if ($result !== null) {
+			intropage_render_cache_put($key, $result, (int) $panel['refresh']);
+		}
+	}
+
+	$data = get_panel_data($panel['panel_id'], $user_id);
+
+	if ($result === null) {
+		if (!$state['active']) {
+			return $data;
+		}
+
+		// Never show the shared, unfiltered stored result as filtered.
 		$result = ['data' => '', 'alarm' => 'grey'];
 	}
 
@@ -627,7 +732,9 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 	$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
 	$data['alarm'] = $result['alarm'];
 
-	$data['filtered'] = $state['title'];
+	if ($state['active']) {
+		$data['filtered'] = $state['title'];
+	}
 
 	return $data;
 }
