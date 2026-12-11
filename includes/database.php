@@ -59,7 +59,7 @@ function intropage_create_panel_render_cache_table(): void {
 	$data              = [];
 	$data['columns'][] = ['name' => 'panel_data_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'height', 'type' => 'varchar(10)', 'NULL' => false];
-	$data['columns'][] = ['name' => 'vars_hash', 'type' => 'char(40)', 'NULL' => false];
+	$data['columns'][] = ['name' => 'vars_hash', 'type' => 'char(64)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'data', 'type' => 'mediumtext', 'NULL' => true];
 	$data['columns'][] = ['name' => 'alarm', 'type' => 'varchar(10)', 'NULL' => false, 'default' => 'grey'];
 	$data['columns'][] = ['name' => 'rendered_at', 'type' => 'timestamp', 'NULL' => false, 'default' => 'CURRENT_TIMESTAMP'];

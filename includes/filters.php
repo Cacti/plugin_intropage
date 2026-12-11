@@ -589,7 +589,7 @@ function intropage_transient_take(int $id): ?array {
  * @return array{0: int, 1: string, 2: string} Panel data id, height and vars hash.
  */
 function intropage_render_cache_key(array $panel): array {
-	return [(int) $panel['id'], (string) ($panel['height'] ?? 'normal'), sha1((string) json_encode($panel['vars'] ?? []))];
+	return [(int) $panel['id'], (string) ($panel['height'] ?? 'normal'), hash('sha256', (string) json_encode($panel['vars'] ?? []))];
 }
 
 /**

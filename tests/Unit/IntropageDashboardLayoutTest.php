@@ -280,7 +280,7 @@ describe('reusing a transient render', function () {
 	$panel = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 600];
 
 	it('serves a render cached within the refresh interval without running the panel', function () use ($panel) {
-		$hash = sha1('[]');
+		$hash = hash('sha256', '[]');
 
 		$GLOBALS['__test_cache_rows']["7|normal|$hash"] = ['data' => '<script ###INTROPAGE_CSP_NONCE###>cached</script>', 'alarm' => 'yellow'];
 
@@ -297,7 +297,7 @@ describe('reusing a transient render', function () {
 	it('renders and caches when nothing fresh is cached', function () use ($panel) {
 		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, false, 7, 1, 'normal');
 
-		$hash  = sha1('[]');
+		$hash  = hash('sha256', '[]');
 		$put   = intropage_layout_writes('REPLACE INTO plugin_intropage_panel_render_cache');
 		$prune = intropage_layout_writes('DELETE FROM plugin_intropage_panel_render_cache');
 
@@ -309,7 +309,7 @@ describe('reusing a transient render', function () {
 	});
 
 	it('re-renders a forced reload even when a render is cached', function () use ($panel) {
-		$GLOBALS['__test_cache_rows']['7|normal|' . sha1('[]')] = ['data' => 'cached', 'alarm' => 'yellow'];
+		$GLOBALS['__test_cache_rows']['7|normal|' . hash('sha256', '[]')] = ['data' => 'cached', 'alarm' => 'yellow'];
 
 		$data = intropage_panel_view_data('intropage_layout_test_update', $panel, 0, true, 7, 1, 'normal');
 
