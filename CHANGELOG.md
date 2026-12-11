@@ -2,7 +2,8 @@
 
 --- develop ---
 
-* issue: Render a system panel as user 0, the same as the poller, when a dashboard view renders it for a filter or for the dashboard's own height (and on a forced reload); the result is cached and shown to every viewer, so it ran in the session of whichever viewer rendered it first. The viewer's session user is restored afterwards, also when the panel fails
+* issue: Render a system panel as user 0, the same as the poller, when a dashboard view renders it for a filter or for the dashboard's own height (and on a forced reload); the result is cached and shown to every viewer, so it ran in the session of whichever viewer rendered it first. The viewer's cached user settings are set aside while it renders, so it reads user 0's settings too, and the viewer's session user and settings are restored afterwards, also when the panel fails
+* issue: Drop the cached renders of a user's panels when the user picks another timespan, so resized or filtered trend charts follow the new timespan at once instead of when the cache expires
 * issue: Reuse cached renders of resized or filtered chart panels within their refresh interval; charts were forced to re-render on every load and auto refresh, which skipped the render cache but still rewrote it each time
 
 * issue#492: Read the Bottom Availability alarm levels in their stored yellow/red order; devices between the two levels were shown red and devices below both levels yellow

@@ -660,11 +660,36 @@ function intropage_purge_render_cache(int $limit): void {
 }
 
 /**
+ * Drops the cached transient renders of a user's own panels, for example
+ * after the user picked another timespan, so the next load renders them
+ * anew. System panels render as user 0 and do not depend on the viewer's
+ * settings, so their shared renders stay.
+ *
+ * @param int $user_id The user whose panel renders are dropped.
+ *
+ * @return void
+ */
+function intropage_render_cache_forget_user(int $user_id): void {
+	if ($user_id <= 0 || !db_table_exists('plugin_intropage_panel_render_cache')) {
+		return;
+	}
+
+	db_execute_prepared('DELETE rc
+		FROM plugin_intropage_panel_render_cache AS rc
+		INNER JOIN plugin_intropage_panel_data AS pd
+		ON pd.id = rc.panel_data_id
+		WHERE pd.user_id = ?',
+		[$user_id]);
+}
+
+/**
  * Runs a panel's update function. A system panel (panel data owned by user 0)
  * renders as user 0, the same as in the poller, because its result is shared
- * by every viewer; the viewer's session user is restored afterwards, even
- * when the update function throws. A user-level panel renders in the
- * viewer's own session.
+ * by every viewer: besides the session user, the viewer's cached user
+ * settings (sess_user_config_array, read by read_user_setting() on Cacti
+ * 1.2.x and develop) are set aside so the panel reads user 0's settings.
+ * Both are restored afterwards, even when the update function throws. A
+ * user-level panel renders in the viewer's own session.
  *
  * @param string $function The panel's update function.
  * @param array  $panel    The panel to render.
@@ -679,18 +704,27 @@ function intropage_panel_render(string $function, array $panel, int $user_id): v
 		return;
 	}
 
-	$had     = array_key_exists('sess_user_id', $_SESSION ?? []);
-	$session = $_SESSION['sess_user_id'] ?? null;
+	$saved = [];
+
+	foreach (['sess_user_id', 'sess_user_config_array'] as $key) {
+		if (isset($_SESSION) && array_key_exists($key, $_SESSION)) {
+			$saved[$key] = $_SESSION[$key];
+		}
+
+		unset($_SESSION[$key]);
+	}
 
 	intropage_poller_impersonate(0);
 
 	try {
 		$function($panel, $user_id);
 	} finally {
-		if ($had) {
-			$_SESSION['sess_user_id'] = $session;
-		} else {
-			unset($_SESSION['sess_user_id']);
+		foreach (['sess_user_id', 'sess_user_config_array'] as $key) {
+			if (array_key_exists($key, $saved)) {
+				$_SESSION[$key] = $saved[$key];
+			} else {
+				unset($_SESSION[$key]);
+			}
 		}
 	}
 }

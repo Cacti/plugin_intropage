@@ -407,6 +407,13 @@ function intropage_cache_throwing_update(array $panel, int $user_id): void {
 	throw new RuntimeException('panel failed as user ' . $_SESSION['sess_user_id']);
 }
 
+function intropage_cache_settings_update(array $panel, int $user_id): void {
+	$panel['data']  = 'timespan ' . ($_SESSION['sess_user_config_array']['intropage_timespan'] ?? 'of user 0');
+	$panel['alarm'] = 'green';
+
+	save_panel_result($panel, $user_id);
+}
+
 describe('rendering a system panel for a dashboard view', function () {
 	beforeEach(function () {
 		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
@@ -448,6 +455,25 @@ describe('rendering a system panel for a dashboard view', function () {
 			->and($_SESSION['sess_user_id'])->toBe(42);
 	});
 
+	it('does not read the cached settings of the viewer and restores them', function () use ($system) {
+		$_SESSION['sess_user_id'] = 41;
+		$_SESSION['sess_user_config_array'] = ['intropage_timespan' => 3600];
+		$a = intropage_panel_view_data('intropage_cache_settings_update', $system, 0, false, 41, 1, 'normal');
+
+		expect($_SESSION['sess_user_config_array'])->toBe(['intropage_timespan' => 3600]);
+
+		$_SESSION['sess_user_id'] = 42;
+		$_SESSION['sess_user_config_array'] = ['intropage_timespan' => 86400];
+		$b = intropage_panel_view_data('intropage_cache_settings_update', $system, 0, false, 42, 1, 'normal');
+
+		expect($a['data'])->toBe('timespan of user 0')
+			->and($b['data'])->toBe($a['data'])
+			->and($_SESSION['sess_user_config_array'])->toBe(['intropage_timespan' => 86400])
+			->and($_SESSION['sess_user_id'])->toBe(42);
+
+		unset($_SESSION['sess_user_config_array']);
+	});
+
 	it('removes a session user the viewer did not have', function () {
 		unset($_SESSION['sess_user_id']);
 
@@ -457,6 +483,37 @@ describe('rendering a system panel for a dashboard view', function () {
 			->and(intropage_layout_writes('UPDATE plugin_intropage_panel_data')[0]['params'][0])->toBe('devices of 0');
 
 		$_SESSION['sess_user_id'] = 41;
+	});
+});
+
+describe('changing the timespan', function () {
+	beforeEach(function () {
+		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
+			return $kind === 'assoc' || $kind === 'row' ? [] : '';
+		};
+		$GLOBALS['__test_tables'] = ['plugin_intropage_panel_render_cache' => true];
+	});
+
+	it('drops the cached renders of the user\'s own panels from either selector', function (string $variable) {
+		$GLOBALS['__test_request'] = [$variable => 'timespan_7200'];
+
+		$variable === 'intropage_action' ? intropage_actions() : intropage_actions_timespan();
+
+		$forget = intropage_layout_writes('DELETE rc');
+
+		expect($forget)->toHaveCount(1)
+			->and($forget[0]['params'])->toBe([41])
+			->and($forget[0]['sql'])->toContain('WHERE pd.user_id = ?');
+	})->with(['intropage_action', 'intropage_action_timespan']);
+
+	it('leaves the renders alone without a user or the table', function () {
+		intropage_render_cache_forget_user(0);
+
+		$GLOBALS['__test_tables'] = [];
+
+		intropage_render_cache_forget_user(41);
+
+		expect($GLOBALS['__test_db_calls'])->toBe([]);
 	});
 });
 

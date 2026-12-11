@@ -863,6 +863,9 @@ function intropage_actions(): void {
 				set_user_setting('intropage_timespan', $value);
 			}
 
+			// Renders cached for another timespan must not be served again.
+			intropage_render_cache_forget_user((int) $_SESSION['sess_user_id']);
+
 			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
 			FROM plugin_intropage_panel_dashboard AS ipda
 			INNER JOIN plugin_intropage_panel_data AS ipd
@@ -1024,6 +1027,9 @@ function intropage_actions_timespan(): void {
 			if (filter_var($value, FILTER_VALIDATE_INT)) {
 				set_user_setting('intropage_timespan', $value);
 			}
+
+			// Renders cached for another timespan must not be served again.
+			intropage_render_cache_forget_user((int) $_SESSION['sess_user_id']);
 
 			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
 			FROM plugin_intropage_panel_dashboard AS ipda
