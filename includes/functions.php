@@ -275,7 +275,10 @@ function intropage_placement_height($panel_id, $user_id, $dashboard_id): string 
 
 /**
  * Grows or shrinks a panel by one height step on one dashboard of a user.
- * Other dashboards showing the same panel keep their height.
+ * Other dashboards showing the same panel keep their height. When this is the
+ * only placement of the panel data row (for a system panel: across all users),
+ * the row's height follows, so the stored render matches the dashboard and
+ * need not be rendered live.
  *
  * @param int|string $panel_id     The plugin_intropage_panel_data row id.
  * @param int|string $user_id      The user owning the dashboard.
@@ -298,6 +301,19 @@ function intropage_resize_placement($panel_id, $user_id, $dashboard_id, bool $gr
 		AND panel_id = ?
 		AND dashboard_id = ?',
 		[$steps[$step], $user_id, $panel_id, $dashboard_id]);
+
+	$placements = (int) db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_panel_dashboard
+		WHERE panel_id = ?',
+		[$panel_id]);
+
+	if ($placements === 1) {
+		db_execute_prepared('UPDATE plugin_intropage_panel_data
+			SET height = ?
+			WHERE id = ?
+			AND user_id IN (0, ?)',
+			[$steps[$step], $panel_id, $user_id]);
+	}
 }
 
 /**
@@ -1355,16 +1371,7 @@ function intropage_reload_panel(): void {
 					// executing its callback.
 					$data = ['alarm' => 'grey', 'data' => __('This panel is unavailable because its required plugin is disabled.', 'intropage')];
 				} else {
-					// Size the content (lines, charts) for this dashboard's height.
-					$qpanel['height'] = $height;
-
-					if ($forced_update || time() > ($qpanel['last'] + $qpanel['refresh'])) {
-						// Reload the data
-						$function($qpanel, $user_id);
-					}
-
-					// Return the data for display
-					$data = get_panel_data($qpanel['panel_id'], $user_id);
+					$data = intropage_panel_height_view_data($function, $qpanel, $user_id, $forced_update, $height);
 				}
 				// @codeCoverageIgnoreEnd
 			} else {
@@ -1806,6 +1813,86 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
 		LIMIT ' . $limit);
 }
 
+// PR #512 (dashboard filters) defines the same transient buffer in
+// includes/filters.php, which functions.php loads first once both are merged;
+// the guards keep a single definition.
+if (!function_exists('intropage_transient_store')) {
+	/**
+	 * Keeps the result of a transient panel render for this request instead
+	 * of storing it. Called by save_panel_result().
+	 *
+	 * @param array $panel The panel, including 'id', 'data' and 'alarm'.
+	 *
+	 * @return void
+	 */
+	function intropage_transient_store(array $panel): void {
+		$GLOBALS['intropage_transient_results'][(int) ($panel['id'] ?? 0)] = [
+			'data'  => (string) ($panel['data'] ?? ''),
+			'alarm' => (string) ($panel['alarm'] ?? 'grey'),
+		];
+	}
+}
+
+if (!function_exists('intropage_transient_take')) {
+	/**
+	 * Returns and forgets the transient result kept for a panel data row.
+	 *
+	 * @param int $id The panel data row id.
+	 *
+	 * @return array|null The 'data' and 'alarm' kept, or null when none.
+	 */
+	function intropage_transient_take(int $id): ?array {
+		$result = $GLOBALS['intropage_transient_results'][$id] ?? null;
+
+		unset($GLOBALS['intropage_transient_results'][$id]);
+
+		return $result;
+	}
+}
+
+/**
+ * Returns the data a panel shows on a dashboard whose placement height is
+ * $height. The stored result is rendered at the panel data row's height (the
+ * height the poller uses), so it is served, refreshed when forced or due, only
+ * when the heights match. Otherwise the panel is rendered transiently at the
+ * placement height: the result is returned but the shared stored row, its
+ * data and last update stay untouched.
+ *
+ * @param string $function      The panel's update function.
+ * @param array  $panel         The panel, as returned by get_panel().
+ * @param int    $user_id       The user the panel data belongs to (0 for system panels).
+ * @param bool   $forced_update Whether the user forced the update.
+ * @param string $height        The panel's height on the dashboard being viewed.
+ *
+ * @return array The panel data as returned by get_panel_data().
+ */
+function intropage_panel_height_view_data(string $function, array $panel, int $user_id, bool $forced_update, string $height): array {
+	if ($height === ($panel['height'] ?? 'normal')) {
+		if ($forced_update || time() > ($panel['last'] + $panel['refresh'])) {
+			$function($panel, $user_id);
+		}
+
+		return get_panel_data($panel['panel_id'], $user_id);
+	}
+
+	$panel['height']    = $height;
+	$panel['transient'] = true;
+
+	$function($panel, $user_id);
+
+	$data   = get_panel_data($panel['panel_id'], $user_id);
+	$result = intropage_transient_take((int) $panel['id']);
+
+	if ($result !== null) {
+		$nonce = function_exists('plugin_intropage_csp_nonce') ? plugin_intropage_csp_nonce() : '';
+
+		$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
+		$data['alarm'] = $result['alarm'];
+	}
+
+	return $data;
+}
+
 /**
  * Persists a panel's freshly computed data/alarm state back to its
  * plugin_intropage_panel_data row and updates its last-update
@@ -1819,6 +1906,14 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
  * @return void
  */
 function save_panel_result(array $panel, int $user_id = 0): void {
+	// A filtered render is returned to the viewer but never stored, so the
+	// shared stored result stays unfiltered.
+	if (!empty($panel['transient'])) {
+		intropage_transient_store($panel);
+
+		return;
+	}
+
 	db_execute_prepared('UPDATE plugin_intropage_panel_data
 		SET data = ?, alarm = ?, user_id = ?, last_update = NOW()
 		WHERE id = ?',

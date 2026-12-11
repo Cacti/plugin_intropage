@@ -22,15 +22,20 @@ require_once __DIR__ . '/../../includes/database.php';
  *
  * @param array $data       panel data row id => height
  * @param array $placements "row:dashboard" => height (null inherits)
+ * @param array $counts     panel data row id => number of placements (default 2)
  */
-function intropage_layout_fixture(array $data, array $placements = []): void {
-	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use ($data, $placements) {
+function intropage_layout_fixture(array $data, array $placements = [], array $counts = []): void {
+	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use ($data, $placements, $counts) {
 		$GLOBALS['__test_layout_queries'][] = ['sql' => $sql, 'params' => $params];
 
 		if (strpos($sql, 'COALESCE(pda.height, pd.height)') !== false) {
 			[$user_id, $dashboard_id, $row] = $params;
 
 			return $placements["$row:$dashboard_id"] ?? $data[$row] ?? null;
+		}
+
+		if (strpos($sql, 'SELECT COUNT(*)') !== false && strpos($sql, 'FROM plugin_intropage_panel_dashboard') !== false) {
+			return (string) ($counts[$params[0]] ?? 2);
 		}
 
 		if (strpos($sql, 'SELECT panel_id') !== false && strpos($sql, 'FROM plugin_intropage_panel_data') !== false) {
@@ -113,6 +118,18 @@ describe('resizing a panel', function () {
 		expect($GLOBALS['__test_db_calls'])->toBe([]);
 	});
 
+	it('moves the panel data height along when this is its only placement', function () {
+		intropage_layout_fixture([7 => 'double'], [], [7 => 1]);
+
+		intropage_resize_placement(7, 41, 2, false);
+
+		$data = intropage_layout_writes('UPDATE plugin_intropage_panel_data');
+
+		expect($data)->toHaveCount(1)
+			->and($data[0]['params'])->toBe(['normal', 7, 41])
+			->and($data[0]['sql'])->toContain('AND user_id IN (0, ?)');
+	});
+
 	it('resizes on the posted dashboard', function () {
 		intropage_layout_fixture([7 => 'normal']);
 
@@ -172,6 +189,59 @@ describe('placing a panel', function () {
 				[90, 41, 3, 88, 'triple', 90],
 				[90, 41, 3, null, null, 90],
 			]);
+	});
+});
+
+function intropage_layout_test_update(array $panel, int $user_id): void {
+	$GLOBALS['__test_layout_rendered'][] = $panel;
+
+	$panel['data']  = 'rows for ' . $panel['height'];
+	$panel['alarm'] = 'red';
+
+	save_panel_result($panel, $user_id);
+}
+
+describe('serving a panel at the dashboard height', function () {
+	beforeEach(function () {
+		$GLOBALS['__test_layout_rendered'] = [];
+		$GLOBALS['__test_query']           = function ($kind, $sql, $params) {
+			if ($kind === 'row' && strpos($sql, 'SELECT id, data, alarm') !== false) {
+				return ['id' => 7, 'data' => 'stored double rows', 'alarm' => 'green'];
+			}
+
+			return $kind === 'assoc' || $kind === 'row' ? [] : '';
+		};
+	});
+
+	$panel = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 300];
+
+	it('renders live at the placement height without storing the result', function () use ($panel) {
+		$data = intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, false, 'normal');
+
+		expect($GLOBALS['__test_layout_rendered'])->toHaveCount(1)
+			->and($GLOBALS['__test_layout_rendered'][0]['height'])->toBe('normal')
+			->and($GLOBALS['__test_layout_rendered'][0]['transient'])->toBeTrue()
+			->and($data['data'])->toBe('rows for normal')
+			->and($data['alarm'])->toBe('red')
+			->and(intropage_layout_writes('UPDATE plugin_intropage_panel_data'))->toBe([])
+			->and(intropage_transient_take(7))->toBeNull();
+	});
+
+	it('serves the stored result when the heights match', function () use ($panel) {
+		$data = intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, false, 'double');
+
+		expect($GLOBALS['__test_layout_rendered'])->toBe([])
+			->and($data['data'])->toBe('stored double rows')
+			->and($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+
+	it('stores a forced update when the heights match', function () use ($panel) {
+		intropage_panel_height_view_data('intropage_layout_test_update', $panel, 0, true, 'double');
+
+		$saved = intropage_layout_writes('UPDATE plugin_intropage_panel_data');
+
+		expect($saved)->toHaveCount(1)
+			->and($saved[0]['params'])->toBe(['rows for double', 'red', 0, 7]);
 	});
 });
 

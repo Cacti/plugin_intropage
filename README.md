@@ -255,7 +255,11 @@ Each dashboard keeps its own layout. Moving a panel or making it higher or
 lower is saved at once and changes only the dashboard it was done on, so the
 same panel can sit in a different place, or have a different height, on
 another dashboard. A panel added to a dashboard starts with the panel's default
-order and height.
+order and height. The content of a panel follows its height on the dashboard
+being viewed: when that differs from the height the stored result was made
+for, the panel is rendered for the dashboard when it is shown, without
+replacing the stored result. Resizing a panel that is on only one dashboard
+also changes its stored height.
 
 A shared dashboard shows up in the Actions list of the other users as "Use
 shared dashboard". Using it copies the panels with their current data, order

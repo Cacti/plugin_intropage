@@ -974,9 +974,15 @@ describe('dashboards', function () {
 			->and($placement(1))->toBe('0/-')
 			->and(intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_data WHERE id = ?', [$row]))->toBe('30/normal');
 
-		$reload = $client->get("action=reload&header=false&panel_id=$row&dashboard_id=2")['body'];
+		$stored = fn () => intropage_e2e_cell('SELECT CONCAT(IFNULL(data, ""), "|", last_update) FROM plugin_intropage_panel_data WHERE id = ?', [$row]);
+		$before = $stored();
+
+		$reload = $client->get("action=reload&force=true&header=false&panel_id=$row&dashboard_id=2")['body'];
 
 		expect($reload)->toContain("id=\"heightless_id_$row\"");
+
+		// rendered for the double placement, but the shared stored result is left alone
+		expect($stored())->toBe($before);
 	});
 
 	it('refuses to copy a dashboard that is not shared', function () {
