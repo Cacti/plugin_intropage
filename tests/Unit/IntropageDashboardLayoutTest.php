@@ -127,6 +127,13 @@ it('switches the layout of the dashboard named in the Actions entry', function (
 		->and(layout_test_deletes()[0]['params'])->toBe([9, 'intropage_layout_2']);
 });
 
+it('still switches the wide display before the layout entry', function () {
+	$GLOBALS['__test_request'] = ['intropage_action' => 'displaywide_on'];
+	intropage_actions();
+
+	expect($GLOBALS['__test_user_settings'])->toBe([['intropage_display_wide', 'on']]);
+});
+
 it('ignores a layout entry without a dashboard id or for a dashboard of another user', function () {
 	$_SESSION['sess_user_id'] = 9;
 
