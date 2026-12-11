@@ -306,7 +306,12 @@ function pulse_number(float $value, int $decimals): string {
 			$fmt = new NumberFormatter($cacti_locale . '_' . strtoupper((string) $cacti_country), NumberFormatter::DECIMAL);
 		} catch (Throwable $e) {
 			// An unknown locale must not stop the panel; use plain formatting.
+			// Whether an unknown locale throws depends on the PHP and ICU
+			// release (PHP 8.2 falls back to the root locale), so coverage of
+			// this line depends on the CI runtime.
+			// @codeCoverageIgnoreStart
 			return number_format($value, $decimals);
+			// @codeCoverageIgnoreEnd
 		}
 
 		$fmt->setAttribute(NumberFormatter::MIN_FRACTION_DIGITS, $decimals);

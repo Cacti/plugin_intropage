@@ -145,12 +145,14 @@ it('keeps the decimals of a number in the user locale', function () {
 	}
 })->skip(!extension_loaded('intl'), 'needs the intl extension');
 
-it('falls back to plain formatting for a locale intl does not know', function () {
+it('keeps the decimals for a locale intl does not know', function () {
 	$GLOBALS['cacti_locale']  = 'a b';
 	$GLOBALS['cacti_country'] = '';
 
 	try {
-		expect(pulse_number(1234.5, 2))->toBe('1,234.50');
+		// Newer PHP releases reject the locale and use number_format(); PHP
+		// 8.2 formats with the root locale, without grouping.
+		expect(pulse_number(1234.5, 2))->toBeIn(['1,234.50', '1234.50']);
 	} finally {
 		unset($GLOBALS['cacti_locale'], $GLOBALS['cacti_country']);
 	}

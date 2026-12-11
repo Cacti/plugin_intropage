@@ -8,9 +8,9 @@
  */
 
 const { test, expect } = require('@playwright/test');
-const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { dirname, relative, resolve } = require('node:path');
-const { elementContrast, preparePalette } = require('./theme-helpers.cjs');
+const { existsSync, mkdirSync, readFileSync } = require('node:fs');
+const { dirname, resolve } = require('node:path');
+const { addServedCss, elementContrast, preparePalette, serveFixtures } = require('./theme-helpers.cjs');
 
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
@@ -20,29 +20,7 @@ const themes = ['cacti', 'carrot', 'dark', 'deepness', 'hollyberry', 'modern', '
 	.concat([{ theme: 'midwinter', palette: 'dark' }, { theme: 'midwinter', palette: 'light' }])
 	.filter(({ theme }) => existsSync(resolve(core, `include/themes/${theme}/main.css`)));
 
-async function installCss(page, file) {
-	if (!existsSync(file)) return;
-	const path = file.startsWith(root + '/') ? 'plugin/' + relative(root, file) : relative(core, file);
-	await page.addStyleTag({ url: 'http://pulse-ticker.test/' + path });
-}
-
-test.beforeEach(async ({ page }) => {
-	await page.coverage.startCSSCoverage({ resetOnNavigation: false });
-	await page.route('http://pulse-ticker.test/**', route => {
-		const name = new URL(route.request().url()).pathname.slice(1);
-		if (name === 'blank') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' });
-		const base = name.startsWith('plugin/') ? root : core;
-		const path = resolve(base, name.startsWith('plugin/') ? name.slice(7) : name);
-		if (!path.startsWith(base + '/')) return route.abort();
-		return route.fulfill({ path });
-	});
-	await page.goto('http://pulse-ticker.test/blank');
-});
-
-test.afterEach(async ({ page }, info) => {
-	const coverage = { js: [], css: await page.coverage.stopCSSCoverage() };
-	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify(coverage));
-});
+serveFixtures(test, 'pulse-ticker.test', root, core);
 
 for (const { theme, palette } of themes) {
 	const name = theme + (palette ? '-' + palette : '');
@@ -56,7 +34,7 @@ for (const { theme, palette } of themes) {
 			resolve(core, 'include/css/cards.css'), resolve(root, 'css/cards.css'), resolve(root, 'css/common.css'),
 			resolve(root, `css/${theme}.css`),
 		]) {
-			await installCss(page, file);
+			await addServedCss(page, 'pulse-ticker.test', root, core, file);
 		}
 		if (palette) await expect(page.locator('body')).toHaveCSS('opacity', '1');
 
@@ -86,9 +64,17 @@ for (const { theme, palette } of themes) {
 		await expect(long).toHaveCSS('text-overflow', 'ellipsis');
 		expect(await long.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
 
-		// The ticker panel spans the dashboard row.
-		const width = await page.locator('#panel_container').evaluate(e => e.clientWidth);
-		expect((await page.locator('#panel_container > li').first().boundingBox()).width).toBeCloseTo(width, 0);
+		// The ticker panel spans the dashboard row; themes may give panels a margin.
+		const span = await page.locator('#panel_container > li').first().evaluate(e => {
+			const item = getComputedStyle(e);
+			const row = getComputedStyle(e.parentElement);
+
+			return {
+				item: e.getBoundingClientRect().width + parseFloat(item.marginLeft) + parseFloat(item.marginRight),
+				row: e.parentElement.clientWidth - parseFloat(row.paddingLeft) - parseFloat(row.paddingRight),
+			};
+		});
+		expect(Math.abs(span.item - span.row), 'ticker spans the row').toBeLessThan(1.5);
 
 		const path = process.env.UPDATE_THEME_SCREENSHOTS === '1'
 			? resolve(root, `tests/images/${name}-theme-ticker.png`) : info.outputPath(`${name}-theme-ticker.png`);
