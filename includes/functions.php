@@ -505,8 +505,10 @@ function intropage_add_command_dashboard(): int {
 			$qpanel = get_panel($data_id, $user_id);
 			$update = $qpanel['definition']['update_func'] ?? '';
 
+			// A system panel renders as user 0 only once the session is closed;
+			// until then the poller fills it.
 			if ($update != '' && function_exists($update)) {
-				$update($qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
+				intropage_panel_render($update, $qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
 			}
 		}
 
@@ -864,32 +866,7 @@ function intropage_actions(): void {
 
 			break;
 		case 'timespan':
-			$timespan = $value;
-
-			if (filter_var($value, FILTER_VALIDATE_INT)) {
-				set_user_setting('intropage_timespan', $value);
-			}
-
-			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
-			FROM plugin_intropage_panel_dashboard AS ipda
-			INNER JOIN plugin_intropage_panel_data AS ipd
-			ON ipda.panel_id = ipd.id
-			WHERE ipda.user_id = ?',
-				[$_SESSION['sess_user_id']]);
-
-			foreach ($panels as $panel) {
-				$qpanel = get_panel($panel['panel_id'], $_SESSION['sess_user_id']);
-
-				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
-					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
-					}
-				}
-			}
+			intropage_change_timespan($value);
 
 			break;
 		case 'important':
@@ -1026,34 +1003,48 @@ function intropage_actions_timespan(): void {
 
 	switch ($action) {
 		case 'timespan':
-			$timespan = $value;
-
-			if (filter_var($value, FILTER_VALIDATE_INT)) {
-				set_user_setting('intropage_timespan', $value);
-			}
-
-			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
-			FROM plugin_intropage_panel_dashboard AS ipda
-			INNER JOIN plugin_intropage_panel_data AS ipd
-			ON ipda.panel_id = ipd.id
-			WHERE ipda.user_id = ?',
-				[$_SESSION['sess_user_id']]);
-
-			foreach ($panels as $panel) {
-				$qpanel = get_panel($panel['panel_id'], $_SESSION['sess_user_id']);
-
-				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
-					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
-					}
-				}
-			}
+			intropage_change_timespan($value);
 
 			break;
+	}
+}
+
+/**
+ * Applies a timespan chosen in either timespan selector: stores it for the
+ * session user, drops the cached renders of the user's own panels (they were
+ * made for the previous timespan) and re-renders the trend panels on the
+ * user's dashboards with it. The session is still open here, so a system
+ * panel is not re-rendered (see intropage_panel_render()): it keeps its
+ * stored result, rendered as user 0 by the poller, as it does not follow the
+ * viewer's timespan.
+ *
+ * @param int|string $value The timespan in seconds, as selected.
+ *
+ * @return void
+ */
+function intropage_change_timespan($value): void {
+	$user_id = (int) $_SESSION['sess_user_id'];
+
+	if (filter_var($value, FILTER_VALIDATE_INT)) {
+		set_user_setting('intropage_timespan', $value);
+	}
+
+	intropage_render_cache_forget_user($user_id);
+
+	$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
+		FROM plugin_intropage_panel_dashboard AS ipda
+		INNER JOIN plugin_intropage_panel_data AS ipd
+		ON ipda.panel_id = ipd.id
+		WHERE ipda.user_id = ?',
+		[$user_id]);
+
+	foreach ($panels as $panel) {
+		$qpanel     = get_panel($panel['panel_id'], $user_id);
+		$definition = $qpanel['definition'];
+
+		if (!empty($definition['trends_func']) && function_exists($definition['update_func'])) {
+			intropage_panel_render($definition['update_func'], $qpanel, $definition['level'] == 0 ? 0 : $user_id, $value);
+		}
 	}
 }
 
@@ -1422,12 +1413,6 @@ function intropage_reload_panel(): void {
 	session_write_close();
 
 	if (is_array($panel) && cacti_sizeof($panel)) {
-		// Force update for chart data always
-
-		if (!is_null($panel['data']) && str_contains($panel['data'], '<script')) {
-			$forced_update = true;
-		}
-
 		// Source panel (not favgraph)
 		if (isset($panels[$panel['panel_id']])) {
 			$spanel = $panels[$panel['panel_id']];
