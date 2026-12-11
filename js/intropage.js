@@ -125,7 +125,9 @@ function addPanel() {
 	}
 
 	intropage_add_panel_card(panel).catch(function(error) {
-		if (error && error.added) {
+		// Once the add request was sent, reload instead of adding again: a
+		// lost or unreadable reply may follow an add that committed.
+		if (error && error.sent) {
 			intropage_reload_dashboard();
 		} else {
 			addPanelFull(panel);
@@ -181,8 +183,10 @@ function intropage_parse_reply(data) {
 // Add a panel without reloading the dashboard: the server adds it and returns
 // only the new card, which is appended last and bound to the Card API; then
 // only that panel loads, and the filter bar and the Panels menu refresh. The
-// promise rejects when any step fails so the caller can fall back to a full
-// reload. An empty dashboard (welcome text) always takes the full path.
+// promise rejects when any step fails; error.sent tells the caller whether
+// the add request went out, after which the outcome is unknown (the response
+// may be lost after the add committed) and the panel must never be added
+// again. An empty dashboard (welcome text) always takes the full path.
 function intropage_add_panel_card(panel) {
 	var grid = $('#panel_container');
 
@@ -190,8 +194,7 @@ function intropage_add_panel_card(panel) {
 		return Promise.reject(new Error('in-place add unavailable'));
 	}
 
-	var url   = urlPath + 'plugins/intropage/intropage.php';
-	var added = false;
+	var url = urlPath + 'plugins/intropage/intropage.php';
 
 	return Promise.resolve($.post(url, {
 		header: 'false',
@@ -201,12 +204,7 @@ function intropage_add_panel_card(panel) {
 		__csrf_magic: csrfMagicToken
 	})).then(function(data) {
 		var reply = intropage_parse_reply(data);
-
-		// From here on the panel is on the dashboard; a failure must never
-		// add it a second time.
-		added = true;
-
-		var card = $($.parseHTML(String(reply.html).trim())).filter('li.grid_item');
+		var card  = $($.parseHTML(String(reply.html).trim())).filter('li.grid_item');
 
 		if (!card.length) {
 			throw new Error('no card returned');
@@ -227,7 +225,7 @@ function intropage_add_panel_card(panel) {
 		return Promise.all([intropage_refresh_filterbar(), intropage_refresh_addpanel_select()]);
 	}).catch(function(error) {
 		error = (error instanceof Error) ? error : new Error('add failed');
-		error.added = added;
+		error.sent = true;
 
 		throw error;
 	});
@@ -951,7 +949,16 @@ function resizeChartWhenRendered(panel_id) {
 	deadline = setTimeout(finish, 3000);
 }
 
+// The latest load started for each panel; a response of an older load (e.g.
+// the initial or automatic reload still running when the filter changed) is
+// dropped so it cannot overwrite the newer result.
+var intropage_reload_generation = {};
+
 function reload_panel(panel_id, forced_update, refresh) {
+	var generation = (intropage_reload_generation[panel_id] || 0) + 1;
+
+	intropage_reload_generation[panel_id] = generation;
+
 	if (!refresh) {
 		$('#panel_'+panel_id).find('.panel_wrapper').css('opacity',0);
 		$('#panel_'+panel_id).find('.panel_wrapper').fadeIn('slow');
@@ -961,6 +968,10 @@ function reload_panel(panel_id, forced_update, refresh) {
 
 	return $.get(url)
 	.done(function(data) {
+		if (intropage_reload_generation[panel_id] !== generation) {
+			return;
+		}
+
 		checkForRedirects(data, url);
 
 		if ($('#panel_'+panel_id).find('.chart_wrapper').length) {
@@ -983,6 +994,10 @@ function reload_panel(panel_id, forced_update, refresh) {
 		ajaxAnchors();
 	})
 	.fail(function(data) {
+		if (intropage_reload_generation[panel_id] !== generation) {
+			return;
+		}
+
 		// Reload failed: the header (and its spinning glyph) is not replaced, so clear the spin here.
 		$('#reloadid_'+panel_id+' i').removeClass('fa-spin');
 		$('#panel_'+panel_id).find('.panel_data').html(intropage_text_data_error);

@@ -57,7 +57,7 @@ function intropage_create_dashboard_filter_table(): void {
 	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'dashboard_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'name', 'type' => 'varchar(64)', 'NULL' => false];
-	$data['columns'][] = ['name' => 'value', 'type' => 'varchar(1024)', 'NULL' => false, 'default' => ''];
+	$data['columns'][] = ['name' => 'value', 'type' => 'text', 'NULL' => false];
 	$data['type']      = 'InnoDB';
 	$data['primary']   = 'user_id`, `dashboard_id`, `name';
 	$data['comment']   = 'Dashboard filter values per user';

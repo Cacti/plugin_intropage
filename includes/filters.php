@@ -336,7 +336,8 @@ function intropage_dashboard_filter_names(int $user_id, int $dashboard_id): arra
 /**
  * Works out the filter state of a panel on a user's dashboard: the variables
  * to pass to its update function and whether any of them filters the result
- * (differs from both the declared default and the catalog default).
+ * (differs from the declared default, or the catalog default when none is
+ * declared, which is what the stored, unfiltered result was rendered for).
  *
  * @param string $panel_id     The panel id.
  * @param int    $user_id      The user viewing the dashboard.
@@ -373,12 +374,11 @@ function intropage_panel_filter_state(string $panel_id, int $user_id, int $dashb
 
 		$state['vars'][$name] = ($var['type'] === 'numeric_list') ? $value : implode(',', $value);
 
-		$defaults = [
-			intropage_numeric_list_value(null, $var['default'] ?? null),
-			intropage_numeric_list_value(null, $catalog[$name]['default']),
-		];
+		// The stored result is what the poller renders without vars, i.e. at
+		// the declared default; only that value may reuse it.
+		$default = intropage_numeric_list_value(null, $var['default'] ?? $catalog[$name]['default']);
 
-		if (!in_array(intropage_sorted_list($value), array_map('intropage_sorted_list', $defaults), true)) {
+		if (intropage_sorted_list($value) !== intropage_sorted_list($default)) {
 			$active[$name] = $value;
 		}
 	}
@@ -418,7 +418,7 @@ function intropage_filter_title(array $active): string {
 	$parts   = [];
 
 	foreach ($active as $name => $values) {
-		$options = call_user_func($catalog[$name]['options']);
+		$options = [-1 => $catalog[$name]['all']] + call_user_func($catalog[$name]['options']);
 		$labels  = [];
 
 		foreach ($values as $value) {
@@ -485,7 +485,18 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 
 		$html .= '>';
 
-		foreach ([-1 => $filter['all']] + call_user_func($filter['options']) as $value => $label) {
+		$options = [-1 => $filter['all']] + call_user_func($filter['options']);
+
+		// Keep saved values whose option is gone (e.g. a deleted site) as
+		// selected placeholders, so the control shows the filter that applies
+		// and choosing another value is saved.
+		foreach ($selected as $value) {
+			if (!isset($options[$value])) {
+				$options[$value] = '#' . $value;
+			}
+		}
+
+		foreach ($options as $value => $label) {
 			$html .= "<option value='" . (int) $value . "'" . (in_array((int) $value, $selected, true) ? " selected='selected'" : '') . '>' . html_escape($label) . '</option>';
 		}
 
@@ -606,12 +617,15 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 	$data   = get_panel_data($panel['panel_id'], $user_id);
 	$result = intropage_transient_take((int) $panel['id']);
 
-	if ($result !== null) {
-		$nonce = function_exists('plugin_intropage_csp_nonce') ? plugin_intropage_csp_nonce() : '';
-
-		$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
-		$data['alarm'] = $result['alarm'];
+	// Never show the shared, unfiltered stored result as filtered.
+	if ($result === null) {
+		$result = ['data' => '', 'alarm' => 'grey'];
 	}
+
+	$nonce = function_exists('plugin_intropage_csp_nonce') ? plugin_intropage_csp_nonce() : '';
+
+	$data['data']  = str_replace('###INTROPAGE_CSP_NONCE###', $nonce, $result['data']);
+	$data['alarm'] = $result['alarm'];
 
 	$data['filtered'] = $state['title'];
 

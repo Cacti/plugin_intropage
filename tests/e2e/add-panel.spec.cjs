@@ -20,19 +20,18 @@ const siteCard = '<li id="panel_9" class="panel_1_1 grid_item" data-filters="sit
 const siteFilter = "<select id='intropage_filter_site' class='intropage_filter select2-multi-count' multiple='multiple' data-filter='site'>" +
 	"<option value='-1' selected='selected'>All Sites</option><option value='0'>No Site</option></select>&nbsp; &nbsp;";
 
-function panelMarkup(id) {
+function panelMarkup(id, suffix = '') {
 	return '<header class="ccCardHeader color_green"><button type="button" class="ccDrag"></button>' +
 		`<h2 class="ccTitle">Panel ${id}</h2><span class="ccTools">` +
 		`<a href="#" data-panel="panel_${id}" class="ccTool droppanel" data-tool="remove">x</a></span></header>` +
-		`<div class="panel_data ccCardBody">data ${id}</div>`;
+		`<div class="panel_data ccCardBody">data ${id}${suffix}</div>`;
 }
 
-test('a panel is added and removed without reloading the dashboard', async ({ page }, info) => {
-	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+async function openDashboard(page, state) {
+	state.reloads = [];
+	state.actions = [];
+	state.navigations = 0;
 
-	const state = { onDashboard: false, reloads: [], actions: [] };
-
-	await page.coverage.startCSSCoverage();
 	await page.route(host + '/**', async route => {
 		const request = route.request();
 		const url = new URL(request.url());
@@ -53,8 +52,15 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 		state.actions.push(request.method() + ' ' + action);
 
 		if (action === 'reload') {
-			state.reloads.push(fields.get('panel_id'));
-			return route.fulfill({ contentType: 'text/html', body: panelMarkup(fields.get('panel_id')) });
+			const id = fields.get('panel_id');
+			state.reloads.push(id);
+			if (state.holdReload && state.holdReload(id, state.reloads.filter(r => r === id).length)) {
+				// answered later by the test, after newer loads
+				const count = state.reloads.filter(r => r === id).length;
+				state.held = () => route.fulfill({ contentType: 'text/html', body: panelMarkup(id, state.reloadSuffix(id, count)) });
+				return;
+			}
+			return route.fulfill({ contentType: 'text/html', body: panelMarkup(id, state.reloadSuffix ? state.reloadSuffix(id, state.reloads.filter(r => r === id).length) : '') });
 		}
 
 		if (action === 'addpanelcard') {
@@ -62,7 +68,8 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 			expect(fields.get('__csrf_magic')).toBe('token');
 			expect(fields.get('intropage_addpanel')).toBe('site_panel');
 			state.onDashboard = true;
-			return route.fulfill({ contentType: 'text/html', body: JSON.stringify({ success: true, id: 9, html: siteCard }) });
+			state.adds = (state.adds || 0) + 1;
+			return route.fulfill({ contentType: 'text/html', body: state.addReply || JSON.stringify({ success: true, id: 9, html: siteCard }) });
 		}
 
 		if (action === 'droppanel') {
@@ -83,9 +90,8 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 		return route.fulfill({ contentType: 'text/html', body: '' });
 	});
 
-	let navigations = 0;
 	page.on('framenavigated', frame => {
-		if (frame === page.mainFrame()) navigations++;
+		if (frame === page.mainFrame()) state.navigations++;
 	});
 
 	await page.goto(host + '/plugins/intropage/intropage.php');
@@ -96,7 +102,7 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 		'<li id="panel_1" class="panel_1_1 grid_item"><div class="panel_wrapper"></div></li>' +
 		'<li id="panel_2" class="panel_1_2 grid_item"><div class="panel_wrapper"></div></li>' +
 		'</ul><ul class="cloned-slides"></ul></div></div>');
-	navigations = 0;
+	state.navigations = 0;
 
 	await page.addScriptTag({ url: host + '/core/include/js/jquery.js' });
 	await page.addScriptTag({ url: host + '/core/include/js/jquery-ui.js' });
@@ -116,8 +122,18 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 	await page.addScriptTag({ url: host + '/plugin/js/cards.js' });
 	await page.addScriptTag({ url: host + '/plugin/js/intropage.js' });
 
-	await expect(page.locator('#panel_1 .panel_data')).toHaveText('data 1');
-	await expect(page.locator('#panel_2 .panel_data')).toHaveText('data 2');
+	await expect(page.locator('#panel_1 .panel_data')).toHaveText(/data 1/);
+	await expect(page.locator('#panel_2 .panel_data')).toHaveText(/data 2/);
+}
+
+test('a panel is added and removed without reloading the dashboard', async ({ page }, info) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	const state = { onDashboard: false };
+
+	await page.coverage.startCSSCoverage();
+	await openDashboard(page, state);
+
 	await page.evaluate(() => { window.before = [document.getElementById('panel_1'), document.getElementById('panel_2')]; });
 	state.reloads = [];
 
@@ -152,7 +168,43 @@ test('a panel is added and removed without reloading the dashboard', async ({ pa
 		window.fullReloads,
 	])).toEqual([true, true, 'original', 0]);
 	expect(state.reloads).toEqual(['9']);
-	expect(navigations).toBe(0);
+	expect(state.navigations).toBe(0);
 
 	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify({ js: [], css: await page.coverage.stopCSSCoverage() }));
+});
+
+test('a lost add reply reloads the dashboard instead of adding the panel again', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	const state = { onDashboard: false, addReply: '<html>login</html>' };
+
+	await openDashboard(page, state);
+	await page.locator('#intropage_addpanel').selectOption('site_panel');
+
+	await expect.poll(() => page.evaluate(() => window.fullReloads)).toBe(1);
+	expect(state.adds).toBe(1);
+	expect(state.actions.filter(action => action === 'POST ')).toEqual([]);
+	await expect(page.locator('#panel_9')).toHaveCount(0);
+});
+
+test('a slower earlier load of a panel does not overwrite a newer one', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	const state = {
+		onDashboard: false,
+		holdReload: (id, count) => id === '1' && count === 2,
+		reloadSuffix: (id, count) => ` load ${count}`,
+	};
+
+	await openDashboard(page, state);
+
+	// the first of these (say the automatic reload) answers after the second (a filter change)
+	await page.evaluate(() => { reload_panel('1', false, true); reload_panel('1', true, false); });
+
+	await expect(page.locator('#panel_1 .panel_data')).toHaveText('data 1 load 3');
+	await expect.poll(() => typeof state.held).toBe('function');
+	await state.held();
+	await page.waitForTimeout(300);
+	await expect(page.locator('#panel_1 .panel_data')).toHaveText('data 1 load 3');
+	expect(state.reloads.filter(id => id === '1')).toHaveLength(3);
 });

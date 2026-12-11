@@ -438,6 +438,29 @@ describe('passing filter values to panels', function () {
 		expect(intropage_filter_title(['site' => [9]]))->toBe('Filtered by Site: #9');
 	});
 
+	it('reuses the stored result only at the declared default', function () {
+		$GLOBALS['__flt']['request_vars'] = [intropage_filter_vars_row('two_panel', [['name' => 'site', 'type' => 'numeric_list', 'default' => '2']])];
+		$GLOBALS['__flt']['saved']        = [['name' => 'site', 'value' => '2']];
+
+		expect(intropage_panel_filter_state('two_panel', 7, 1)['active'])->toBeFalse();
+
+		intropage_filter_reset_cache();
+		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '-1']];
+
+		$state = intropage_panel_filter_state('two_panel', 7, 1);
+
+		expect($state['active'])->toBeTrue()
+			->and($state['title'])->toBe('Filtered by Site: All Sites');
+	});
+
+	it('keeps saved sites that no longer exist selected in the filter', function () {
+		$GLOBALS['__flt']['request_vars'] = [intropage_filter_vars_row('site_panel', [['name' => 'site', 'type' => 'numeric_list', 'default' => '-1']])];
+		$GLOBALS['__flt']['placed']       = [['panel_id' => 'site_panel']];
+		$GLOBALS['__flt']['saved']        = [['name' => 'site', 'value' => '9,2']];
+
+		expect(intropage_filter_toolbar(7, 1))->toContain("<option value='-1'>All Sites</option><option value='0'>No Site</option><option value='4'>Brno</option><option value='2' selected='selected'>Prague</option><option value='9' selected='selected'>#9</option></select>");
+	});
+
 	it('stores an unfiltered update as before and only when due or forced', function () {
 		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '-1']];
 
@@ -471,14 +494,15 @@ describe('passing filter values to panels', function () {
 			->and($GLOBALS['intropage_transient_results'])->toBe([]);
 	});
 
-	it('shows the stored result when a filtered panel saves nothing', function () {
+	it('shows no data rather than the unfiltered stored result when a filtered panel saves nothing', function () {
 		$GLOBALS['__flt']['saved'] = [['name' => 'site', 'value' => '2']];
 
 		$panel = ['id' => 3, 'panel_id' => 'list_panel', 'last' => time(), 'refresh' => 300];
 
 		$data = intropage_panel_view_data('intropage_filter_test_silent', $panel, 0, false, 7, 1);
 
-		expect($data['data'])->toBe('stored data')
+		expect($data['data'])->toBe('')
+			->and($data['alarm'])->toBe('grey')
 			->and($data['filtered'])->toBe('Filtered by Site: Prague');
 	});
 
