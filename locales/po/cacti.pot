@@ -923,6 +923,18 @@ msgstr ""
 msgid "The area the Site Map panel shows: the whole world, the extent of the sites, or one country with its borders and neighbours. Sites outside the area are counted below the map."
 msgstr ""
 
+#: includes/variables.php panellib/pulse.php
+msgid "Overview Panels"
+msgstr ""
+
+#: includes/variables.php
+msgid "Ticker Data Sources"
+msgstr ""
+
+#: includes/variables.php
+msgid "The data sources the Data Source Ticker shows, in this order: data source ids, each optionally followed by a colon and a data source name, separated by commas, for example 12:traffic_in, 15. At most 12 are shown, and each user sees only the ones on devices and graphs they may view. Leave empty to show the busiest interface traffic, CPU and ping latency data sources."
+msgstr ""
+
 #: intropage_panels.php
 msgid "Enable"
 msgstr ""
@@ -1417,7 +1429,7 @@ msgstr ""
 msgid "DS stats: "
 msgstr ""
 
-#: panellib/analyze.php panellib/busiest.php
+#: panellib/analyze.php panellib/busiest.php panellib/pulse.php
 msgid "Panel needs DS stats enabled."
 msgstr ""
 
@@ -1626,11 +1638,11 @@ msgstr ""
 msgid "Ports with the highest interface utilization"
 msgstr ""
 
-#: panellib/busiest.php
+#: panellib/busiest.php panellib/pulse.php
 msgid "Please enable and configure DS stats"
 msgstr ""
 
-#: panellib/busiest.php
+#: panellib/busiest.php panellib/pulse.php
 msgid "Ask admin to enable DS stats"
 msgstr ""
 
@@ -2358,6 +2370,26 @@ msgstr ""
 
 #: panellib/poller.php
 msgid "Items"
+msgstr ""
+
+#: panellib/pulse.php
+msgid "Compact overview panels for a dense dashboard."
+msgstr ""
+
+#: panellib/pulse.php
+msgid "Data Source Ticker"
+msgstr ""
+
+#: panellib/pulse.php
+msgid "A strip of data sources with their latest value and the change against their daily average, read from DSStats."
+msgstr ""
+
+#: panellib/pulse.php
+msgid "No data sources to show. Pin data sources in the Intropage settings, or wait for DSStats to collect data for the devices you may see."
+msgstr ""
+
+#: panellib/pulse.php
+msgid "Data source ticker"
 msgstr ""
 
 #: panellib/syslog.php

@@ -577,3 +577,64 @@
 	text-align: center;
 	opacity: .8;
 }
+
+/* ---- Overview panels ---- */
+
+/* Data Source Ticker: compact items on one line, wrapping when it is full. */
+.pulseTicker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 6px 4px;
+	list-style: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.pulseTick {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	max-width: 100%;
+	padding: 2px 10px;
+	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border-radius: 999px;
+	white-space: nowrap;
+}
+
+.pulseTickName {
+	min-width: 0;
+	max-width: 22em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pulseTickDs {
+	font-size: 11px;
+}
+
+.pulseTickValue,
+.pulseTickDelta {
+	font-weight: 600;
+}
+
+/* Severity text mixes the hue with the theme's text colour, as the command panels do. */
+.pulseTick--up {
+	background: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 14%, transparent);
+}
+
+.pulseTick--up .pulseTickDelta {
+	color: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 30%, currentColor);
+}
+
+.pulseTick--down {
+	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 14%, transparent);
+}
+
+.pulseTick--down .pulseTickDelta {
+	color: color-mix(in srgb, var(--cc-sev-down, #cc0000) 30%, currentColor);
+}
+
+.pulseEmpty {
+	padding: 8px 6px;
+}

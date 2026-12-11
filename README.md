@@ -339,6 +339,7 @@ choices for themselves in the Actions list.
 | Admin Information Panel | empty | text of up to 1000 characters, shown as plain text in a panel at the top of the first dashboard when longer than 3 characters |
 | Upcoming Maint Schedule warning days | 1 Day Before | Never warn, When maintenance starts, 1, 3, 7 days before |
 | Network stats in | Bits | Bytes, Bits |
+| Ticker Data Sources | empty | data source ids, each optionally followed by `:` and a data source name, separated by commas; empty shows the busiest interface traffic, CPU and ping latency data sources |
 
 The "Alarm Settings" choose the colour (red, yellow or green) of the panel for
 each analysis result, such as aborted database clients, orphaned data
@@ -397,9 +398,17 @@ for their own panels with the cog icon.
 | Favorite Graphs | graphs added with the eye icon | user | |
 | Network Command | Network Availability, Average Latency, Active Incidents, Monitored Devices, Site Map, Degraded Devices | user | Active Incidents can read from thold |
 | Network Command | Data Collector Status | system | |
+| Overview | Data Source Ticker (full width; reads DSStats) | user | |
 
 System level panels show the same to every user. User level panels are
 limited to what the user is allowed to see in Cacti.
+
+The Data Source Ticker shows up to 12 data sources across the full width of
+the dashboard, wrapping onto more lines when they do not fit, each with its
+latest value and its change against the daily average, marked with an arrow.
+It reads the DSStats tables, so DSStats must be enabled, and it shows only the
+data sources on devices the user may see that at least one graph the user may
+view draws.
 
 ## Tables
 
