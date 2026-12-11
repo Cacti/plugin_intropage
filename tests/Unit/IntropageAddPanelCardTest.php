@@ -67,7 +67,7 @@ afterEach(function () {
 
 describe('intropage_action_add_panel_card', function () {
 	it('adds the panel and returns only the new card', function () {
-		$_SESSION['sess_user_id'] = 301;
+		$_SESSION['sess_user_id'] = 911;
 
 		intropage_card_fixture(['favourite_graph' => 'on'], [3 => ['panel_id' => 'favourite_graph', 'height' => 'normal']]);
 		$GLOBALS['__test_request'] = ['intropage_addpanel' => '3', 'dashboard_id' => '2'];
@@ -78,11 +78,11 @@ describe('intropage_action_add_panel_card', function () {
 			->and($reply['id'])->toBe(3)
 			->and($reply['html'])->toBe('<li id="panel_3" class="panel_1_1 grid_item"><div class="panel_wrapper"></div></li>')
 			->and(intropage_card_inserts())->toHaveCount(1)
-			->and(intropage_card_inserts()[0]['params'])->toBe(['3', 301, '2']);
+			->and(intropage_card_inserts()[0]['params'])->toBe(['3', 911, '2']);
 	});
 
 	it('refuses a panel the user has no permission for', function () {
-		$_SESSION['sess_user_id'] = 302;
+		$_SESSION['sess_user_id'] = 912;
 
 		intropage_card_fixture(['alert_host' => 'on'], [3 => ['panel_id' => 'analyse_db', 'height' => 'normal']]);
 		$GLOBALS['__test_request'] = ['intropage_addpanel' => '3', 'dashboard_id' => '2'];
@@ -92,7 +92,7 @@ describe('intropage_action_add_panel_card', function () {
 	});
 
 	it('refuses an unknown panel name and an invalid dashboard', function () {
-		$_SESSION['sess_user_id'] = 303;
+		$_SESSION['sess_user_id'] = 913;
 
 		intropage_card_fixture(['favourite_graph' => 'on'], [3 => ['panel_id' => 'favourite_graph', 'height' => 'normal']]);
 
@@ -106,7 +106,7 @@ describe('intropage_action_add_panel_card', function () {
 	});
 
 	it('ignores the card request sent as GET', function () {
-		$_SESSION['sess_user_id']  = 304;
+		$_SESSION['sess_user_id']  = 914;
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$GLOBALS['__test_request'] = ['intropage_action' => 'addpanelcard', 'intropage_addpanel' => '3', 'dashboard_id' => '2'];
 
@@ -118,7 +118,7 @@ describe('intropage_action_add_panel_card', function () {
 
 describe('intropage_filter_bar', function () {
 	it('is an empty container when no panel on the dashboard declares a filter', function () {
-		expect(intropage_filter_bar(305, 1))->toBe("<span id='intropage_filterbar'></span>");
+		expect(intropage_filter_bar(915, 1))->toBe("<span id='intropage_filterbar'></span>");
 	});
 
 	it('holds the Site filter while a site-aware panel is on the dashboard', function () {
@@ -135,7 +135,7 @@ describe('intropage_filter_bar', function () {
 			return $kind === 'assoc' ? [] : '';
 		};
 
-		$bar = intropage_filter_bar(306, 1);
+		$bar = intropage_filter_bar(916, 1);
 
 		expect($bar)->toStartWith("<span id='intropage_filterbar'><select id='intropage_filter_site'")
 			->and($bar)->toEndWith('</select>&nbsp; &nbsp;</span>');
