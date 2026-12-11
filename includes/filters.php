@@ -687,10 +687,11 @@ function intropage_render_cache_forget_user(int $user_id): void {
  * own session. A system panel (panel data owned by user 0) renders as user 0,
  * the same as in the poller, because its result is shared by every viewer:
  * the whole session is saved, the viewer's per-user caches that core answers
- * from before it looks at the user id (realms, user settings, realm names,
- * tree and simple permissions, the permissions key) are removed, the session
- * user becomes 0, and afterwards the saved session is put back as it was,
- * also when the update function throws. Anything the panel wrote to the
+ * from before it looks at the user id (those auth_clear_session_caches()
+ * clears: realms, user and global settings, realm names, tree and simple
+ * permissions, theme, language) and the permissions key are removed, the
+ * session user becomes 0, and afterwards the saved session is put back as it
+ * was, also when the update function throws. Anything the panel wrote to the
  * session is discarded with it.
  *
  * Precondition: the caller has closed the session (session_write_close()).
@@ -720,7 +721,9 @@ function intropage_panel_render(string $function, array $panel, int $user_id, ..
 
 	$saved = $_SESSION ?? [];
 
-	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'sess_user_perms_key'] as $key) {
+	// The keys core's auth_clear_session_caches() clears (not in every
+	// supported release, so listed here), plus the permissions key.
+	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'selected_theme', 'sess_user_language', 'sess_user_perms_key'] as $key) {
 		unset($_SESSION[$key]);
 	}
 

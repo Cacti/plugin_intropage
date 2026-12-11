@@ -551,6 +551,9 @@ describe('rendering a system panel for a dashboard view', function () {
 			'sess_tree_perms'        => [1 => true],
 			'sess_simple_perms'      => true,
 			'sess_user_perms_key'    => 'k42',
+			'sess_config_array'      => ['intropage_timespan' => 3600],
+			'selected_theme'         => 'midwinter',
+			'sess_user_language'     => 'de-DE',
 			'dashboard_id'           => 3,
 		];
 
