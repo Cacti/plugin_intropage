@@ -56,13 +56,24 @@ for (const { theme, palette } of themes) {
 		await expect(down.locator('.pulseTickDelta')).toContainText('▼');
 		await expect(page.locator('.pulseTicker')).toHaveCSS('font-variant-numeric', 'tabular-nums');
 
-		// Each item stays on one line; a long name is cut with an ellipsis instead.
-		const heights = await ticks.evaluateAll(items => items.map(e => e.getBoundingClientRect().height));
-		expect(Math.max(...heights) - Math.min(...heights), 'items share one height').toBeLessThan(1);
-		await expect(ticks.first()).toHaveCSS('white-space', 'nowrap');
+		// Labels show in full in every theme: none is cut with an ellipsis, and a
+		// label wider than its item wraps inside it, so the item never overflows.
 		const long = page.locator('.pulseTickName').filter({ hasText: 'long-description' });
-		await expect(long).toHaveCSS('text-overflow', 'ellipsis');
-		expect(await long.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
+		await expect(long).not.toHaveCSS('text-overflow', 'ellipsis');
+		for (const width of [1140, 360]) {
+			await page.setViewportSize({ width, height: 600 });
+			for (const name of await page.locator('.pulseTickName').all()) {
+				expect(await name.evaluate(e => e.scrollWidth <= e.clientWidth), `${await name.innerText()} at ${width}px`).toBe(true);
+			}
+			for (const tick of await ticks.all()) {
+				expect(await tick.evaluate(e => e.scrollWidth <= e.clientWidth + 1), `${await tick.innerText()} fits at ${width}px`).toBe(true);
+			}
+		}
+		await page.setViewportSize({ width: 1140, height: 600 });
+
+		// The grey header of the empty panel keeps its title readable.
+		const greyTitle = await page.locator('.ccCardHeader.color_grey .ccTitle').evaluate(elementContrast);
+		expect(greyTitle.ratio, `empty panel title (${greyTitle.foreground})`).toBeGreaterThanOrEqual(4.5);
 
 		// The ticker panel spans the dashboard row; themes may give panels a margin.
 		const span = await page.locator('#panel_container > li').first().evaluate(e => {

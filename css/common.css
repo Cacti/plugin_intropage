@@ -598,15 +598,19 @@
 	max-width: 100%;
 	padding: 2px 10px;
 	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-	border-radius: 999px;
-	white-space: nowrap;
+	border-radius: 14px;
 }
 
+/* The label shows in full: a long one wraps inside its item instead of being
+   cut, and the value and change keep to one line beside it. */
 .pulseTickName {
 	min-width: 0;
-	max-width: 22em;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
+}
+
+.pulseTickValue,
+.pulseTickDelta {
+	white-space: nowrap;
 }
 
 .pulseTickDs {
