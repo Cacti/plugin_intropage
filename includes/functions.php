@@ -1415,12 +1415,6 @@ function intropage_reload_panel(): void {
 	session_write_close();
 
 	if (is_array($panel) && cacti_sizeof($panel)) {
-		// Force update for chart data always
-
-		if (!is_null($panel['data']) && str_contains($panel['data'], '<script')) {
-			$forced_update = true;
-		}
-
 		// Source panel (not favgraph)
 		if (isset($panels[$panel['panel_id']])) {
 			$spanel = $panels[$panel['panel_id']];

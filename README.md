@@ -541,7 +541,7 @@ attribute has the default shown below.
 | `update_func` | string | **yes** | — | Name of the function that collects/renders the panel's data. Called by the poller as `update_func($panel, $user_id)`; it should call `save_panel_result()`. Must be defined in `include_file` (or already loaded). |
 | `description` | string | no | `''` | Longer description shown in the panel picker. |
 | `class` | string | no | *plugin name* | Category/grouping key for the panel. |
-| `level` | int | no | `PANEL_USER` (1) | `PANEL_SYSTEM` (0) = one shared panel for every user; `PANEL_USER` (1) = a per-user panel honoring per-user permissions. |
+| `level` | int | no | `PANEL_USER` (1) | `PANEL_SYSTEM` (0) = one shared panel for every user, rendered as user 0 (its output must not depend on the session user); `PANEL_USER` (1) = a per-user panel honoring per-user permissions. |
 | `priority` | int | no | `50` | Sort priority on the dashboard (higher sorts first). 0-255. |
 | `alarm` | string | no | `grey` | Initial severity bubble color: `red`, `yellow`, `green` or `grey`. |
 | `width` | string | no | `quarter-panel` | Panel width class (e.g. `quarter-panel`, `half-panel`, `full-panel`). |
@@ -620,13 +620,22 @@ jQuery UI MultiSelect without its check/uncheck-all header.
   so treat a missing value as the `default` (All Sites). The poller passes no
   `vars`, so the stored result is always unfiltered.
 * **Transient rendering** — when a filter value differs from its default (for
-  `site`, anything other than All Sites), Intropage sets
-  `$panel['transient'] = true` and renders the panel on every load. Call
+  `site`, anything other than All Sites), or the panel's height on the
+  dashboard differs from the height of its stored result, Intropage sets
+  `$panel['transient'] = true` and renders the panel for that dashboard. Call
   `save_panel_result($panel, $user_id)` as usual: for a transient panel it keeps
   the `data` and `alarm` for the current request only and does not touch the
   stored row (data, alarm and last update stay as the poller left them). The
-  panel shows a funnel glyph in its title bar whose tooltip lists the selected
-  values.
+  transient render is cached per panel, height and filter values until the
+  panel's refresh interval has passed, so later loads and auto refreshes reuse
+  it; a forced reload (Reload Panel) renders anew. A filtered panel shows a
+  funnel glyph in its title bar whose tooltip lists the selected values.
+* **System panels are shared** — a `PANEL_SYSTEM` panel is rendered as user 0,
+  the same as in the poller, both for its stored result and for its transient
+  renders, and those results are shown to every viewer. Its output must
+  therefore not depend on the session user (`$_SESSION['sess_user_id']`);
+  register data scoped to the viewer, such as the devices a user may see, as a
+  `PANEL_USER` panel, which renders in the viewer's own session.
 
 A site-aware panel declares:
 

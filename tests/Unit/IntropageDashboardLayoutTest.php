@@ -279,6 +279,28 @@ describe('reusing a transient render', function () {
 
 	$panel = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 600];
 
+	it('serves a resized chart panel from the cache without a re-render or a cache write', function () use ($panel) {
+		$GLOBALS['__test_cache_rows']['7|normal|' . hash('sha256', '[]')] = ['data' => '<script ###INTROPAGE_CSP_NONCE###>chart</script>', 'alarm' => 'green'];
+
+		$chart = $panel + ['panel' => ['data' => '<div class="chart_wrapper"></div><script type="text/javascript">bb.generate({});</script>']];
+
+		$data = intropage_panel_view_data('intropage_layout_test_update', $chart, 0, false, 7, 1, 'normal');
+
+		expect($GLOBALS['__test_layout_rendered'])->toBe([])
+			->and($data['data'])->toBe('<script >chart</script>')
+			->and($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+
+	it('still refreshes a stored chart at the stored height on every load', function () use ($panel) {
+		$chart = $panel + ['panel' => ['data' => '<script type="text/javascript">bb.generate({});</script>']];
+
+		intropage_panel_view_data('intropage_layout_test_update', $chart, 0, false, 7, 1, 'double');
+
+		expect($GLOBALS['__test_layout_rendered'])->toHaveCount(1)
+			->and($GLOBALS['__test_layout_rendered'][0])->not->toHaveKey('transient')
+			->and($GLOBALS['__test_cache_reads'])->toBe([]);
+	});
+
 	it('serves a render cached within the refresh interval without running the panel', function () use ($panel) {
 		$hash = hash('sha256', '[]');
 
@@ -343,6 +365,98 @@ describe('reusing a transient render', function () {
 		expect($GLOBALS['__test_db_calls'][0]['sql'])->toContain('INTERVAL 1 DAY')
 			->and($GLOBALS['__test_db_calls'][0]['sql'])->toContain('NOT IN (SELECT id FROM plugin_intropage_panel_data)')
 			->and($GLOBALS['__test_db_calls'][0]['sql'])->toContain('LIMIT 50');
+	});
+});
+
+function intropage_cache_iso_update(array $panel, int $user_id): void {
+	$panel['data']  = 'devices of ' . $_SESSION['sess_user_id'];
+	$panel['alarm'] = 'green';
+
+	save_panel_result($panel, $user_id);
+}
+
+it('never serves one user\'s render of a user-level panel to another user', function () {
+	$cache = [];
+
+	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use (&$cache) {
+		if (strpos($sql, 'FROM plugin_intropage_panel_render_cache') !== false) {
+			return $cache[implode('|', array_slice($params, 0, 3))] ?? [];
+		}
+
+		return $kind === 'assoc' || $kind === 'row' ? [] : '';
+	};
+
+	$base = ['panel_id' => 'alert_host', 'height' => 'double', 'last' => time(), 'refresh' => 600];
+
+	$_SESSION['sess_user_id'] = 41;
+	intropage_panel_view_data('intropage_cache_iso_update', ['id' => 11] + $base, 41, false, 41, 1, 'normal');
+
+	foreach (intropage_layout_writes('REPLACE INTO plugin_intropage_panel_render_cache') as $put) {
+		[$id, $height, $hash, $data, $alarm] = $put['params'];
+		$cache["$id|$height|$hash"] = ['data' => $data, 'alarm' => $alarm];
+	}
+
+	$_SESSION['sess_user_id'] = 42;
+	$b = intropage_panel_view_data('intropage_cache_iso_update', ['id' => 12] + $base, 42, false, 42, 1, 'normal');
+
+	expect($cache)->toHaveCount(1)
+		->and($b['data'])->toBe('devices of 42');
+});
+
+function intropage_cache_throwing_update(array $panel, int $user_id): void {
+	throw new RuntimeException('panel failed as user ' . $_SESSION['sess_user_id']);
+}
+
+describe('rendering a system panel for a dashboard view', function () {
+	beforeEach(function () {
+		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
+			return $kind === 'assoc' || $kind === 'row' ? [] : '';
+		};
+	});
+
+	$system = ['id' => 7, 'panel_id' => 'flowview_fleet_tables', 'height' => 'double', 'last' => time(), 'refresh' => 600];
+
+	it('renders as user 0 whoever views it and restores the viewer', function () use ($system) {
+		$_SESSION['sess_user_id'] = 41;
+		$a = intropage_panel_view_data('intropage_cache_iso_update', $system, 0, false, 41, 1, 'normal');
+
+		expect($_SESSION['sess_user_id'])->toBe(41);
+
+		$_SESSION['sess_user_id'] = 42;
+		$b = intropage_panel_view_data('intropage_cache_iso_update', $system, 0, false, 42, 1, 'normal');
+
+		expect($_SESSION['sess_user_id'])->toBe(42)
+			->and($a['data'])->toBe('devices of 0')
+			->and($b['data'])->toBe($a['data']);
+	});
+
+	it('restores the viewer when the update function throws', function () use ($system) {
+		$_SESSION['sess_user_id'] = 42;
+
+		expect(fn () => intropage_panel_view_data('intropage_cache_throwing_update', $system, 0, true, 42, 1, 'normal'))
+			->toThrow(RuntimeException::class, 'panel failed as user 0');
+
+		expect($_SESSION['sess_user_id'])->toBe(42);
+	});
+
+	it('also stores a forced system panel update as user 0', function () use ($system) {
+		$_SESSION['sess_user_id'] = 42;
+
+		intropage_panel_view_data('intropage_cache_iso_update', $system, 0, true, 42, 1, 'double');
+
+		expect(intropage_layout_writes('UPDATE plugin_intropage_panel_data')[0]['params'][0])->toBe('devices of 0')
+			->and($_SESSION['sess_user_id'])->toBe(42);
+	});
+
+	it('removes a session user the viewer did not have', function () {
+		unset($_SESSION['sess_user_id']);
+
+		intropage_panel_render('intropage_cache_iso_update', ['id' => 7, 'height' => 'normal'], 0);
+
+		expect($_SESSION)->not->toHaveKey('sess_user_id')
+			->and(intropage_layout_writes('UPDATE plugin_intropage_panel_data')[0]['params'][0])->toBe('devices of 0');
+
+		$_SESSION['sess_user_id'] = 41;
 	});
 });
 
