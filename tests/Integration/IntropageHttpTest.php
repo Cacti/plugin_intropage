@@ -248,6 +248,7 @@ function intropage_e2e_drop_user(string $name): void {
 	}
 
 	foreach ([
+		'DELETE FROM plugin_intropage_dashboard_filter WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_data WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_dashboard WHERE user_id = ?',
@@ -284,6 +285,7 @@ function intropage_e2e_reset(string $user): void {
 	$id = intropage_e2e_user_id($user);
 
 	foreach ([
+		'DELETE FROM plugin_intropage_dashboard_filter WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_data WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_dashboard WHERE user_id = ?',
