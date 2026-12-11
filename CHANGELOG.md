@@ -2,6 +2,7 @@
 
 --- develop ---
 
+* feature: Add an Emerald theme stylesheet (css/emerald.css) that matches the Emerald core theme's www.cacti.net palette
 * issue#492: Read the Bottom Availability alarm levels in their stored yellow/red order; devices between the two levels were shown red and devices below both levels yellow
 * issue#493: Register panels added to the library after install on upgrade and at the next poll, so they can be added to a dashboard without a manual library refresh
 * issue#503: Style the Panel Library Enabled/Disabled pills like the core device status pills, with per-theme colors for Deepness, Dark, Midwinter, Sentinel and Sunrise, and show Disabled in grey rather than red
