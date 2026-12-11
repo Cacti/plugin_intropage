@@ -480,6 +480,27 @@ function intropage_with_active_session(callable $test): void {
 	}
 }
 
+function intropage_cache_realm_update(array $panel, int $user_id): void {
+	// Follows core's is_realm_allowed() cache: answer from the session, else
+	// look up (user 0 has no realms) and remember the answer in the session.
+	if (!isset($_SESSION['sess_user_realms'][7])) {
+		$_SESSION['sess_user_realms'][7] = false;
+	}
+
+	$tree = isset($_SESSION['sess_tree_perms']) ? 'viewer tree' : 'no tree';
+
+	$panel['data']  = 'realm7 ' . var_export($_SESSION['sess_user_realms'][7], true) . ', ' . $tree;
+	$panel['alarm'] = 'green';
+
+	$GLOBALS['__test_realm_seen'][] = $panel['data'];
+
+	save_panel_result($panel, $user_id);
+
+	if (!empty($GLOBALS['__test_realm_throw'])) {
+		throw new RuntimeException('failed after reading the realms');
+	}
+}
+
 describe('rendering a system panel for a dashboard view', function () {
 	beforeEach(function () {
 		$GLOBALS['__test_query'] = function ($kind, $sql, $params) {
@@ -595,6 +616,38 @@ describe('rendering a system panel for a dashboard view', function () {
 
 		$_SESSION = ['sess_user_id' => 41];
 	});
+
+	it('answers realms and permissions for user 0 for every viewer and leaves each viewer\'s caches as they were', function (bool $throws) use ($system) {
+		$GLOBALS['__test_realm_throw'] = $throws;
+		$GLOBALS['__test_realm_seen']  = [];
+
+		$render = function () use ($system, $throws) {
+			try {
+				intropage_panel_view_data('intropage_cache_realm_update', $system, 0, true, (int) $_SESSION['sess_user_id'], 1, 'normal');
+
+				expect($throws)->toBeFalse();
+			} catch (RuntimeException $e) {
+				expect($throws)->toBeTrue();
+			}
+		};
+
+		$viewer41 = ['sess_user_id' => 41, 'sess_user_realms' => [7 => true], 'sess_tree_perms' => [3 => true]];
+		$viewer42 = ['sess_user_id' => 42];
+
+		$_SESSION = $viewer41;
+		$render();
+
+		expect($_SESSION)->toBe($viewer41);
+
+		$_SESSION = $viewer42;
+		$render();
+
+		expect($_SESSION)->toBe($viewer42)
+			->and($GLOBALS['__test_realm_seen'])->toBe(['realm7 false, no tree', 'realm7 false, no tree']);
+
+		unset($GLOBALS['__test_realm_throw'], $GLOBALS['__test_realm_seen'], $GLOBALS['intropage_transient_results']);
+		$_SESSION = ['sess_user_id' => 41, 'dashboard_id' => 1];
+	})->with(['returns' => [false], 'throws' => [true]]);
 
 	it('removes a session user the viewer did not have', function () {
 		unset($_SESSION['sess_user_id']);
