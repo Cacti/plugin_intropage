@@ -2,6 +2,8 @@
 
 --- develop ---
 
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * security#525: Quote the poller script path passed to the background poller command
 * security#525: Store the console start page only for users with the console realm, and write the login option with a write query
 * security#525: Read the panel order only from a list of panel_<id> items
