@@ -2,6 +2,8 @@
 
 --- develop ---
 
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
 * issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
 * security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
