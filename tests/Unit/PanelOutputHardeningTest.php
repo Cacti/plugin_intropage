@@ -246,7 +246,7 @@ describe('info', function () {
 		$this->spine = sys_get_temp_dir() . '/intropage-spine-' . bin2hex(random_bytes(6));
 
 		file_put_contents($this->spine, "#!/bin/sh\necho 'SPINE 0.0.0 <b>build</b>'\n");
-		chmod($this->spine, 0755);
+		chmod($this->spine, 0700);
 	});
 
 	afterEach(function () {
