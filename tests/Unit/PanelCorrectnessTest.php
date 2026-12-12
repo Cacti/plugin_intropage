@@ -247,6 +247,16 @@ describe('Busiest averages', function () {
 		'detail' => ['busiest_traffic_detail', true],
 	]);
 
+	it('averages in plus out over the data sources it reads', function () {
+		$GLOBALS['__test_query'] = correctness_query(false, ["rrd_name = 'traffic_out'" => [['ldid' => 1, 'xvalue' => '30'], ['ldid' => 2, 'xvalue' => null]]]);
+
+		expect(busiest_traffic_average(9, ''))->toBe(15.0);
+
+		$GLOBALS['__test_query'] = correctness_query(false, []);
+
+		expect(busiest_traffic_average(9, ''))->toBe(0.0);
+	});
+
 	it('averages interface errors over the listed devices', function (string $fn, bool $detail) {
 		$GLOBALS['__test_query'] = correctness_query(false, ['WHERE hash=' => ['id' => 9, 'name' => 'Errors']]);
 
