@@ -31,7 +31,11 @@ foreach (['GD_Y_MO_D' => 4, 'GDC_SLASH' => 1] as $leftover_constant => $leftover
 	}
 }
 
+// The speed lookup is stubbed only when Cacti's own has not been loaded;
+// the tests that count lookups are skipped otherwise
 if (!function_exists('api_data_source_get_interface_speed')) {
+	define('LEFTOVERS_SPEED_STUB', true);
+
 	function api_data_source_get_interface_speed($data_local) {
 		$GLOBALS['__test_speed_calls'][] = $data_local['local_data_id'];
 
@@ -85,6 +89,13 @@ function leftovers_sql(string $fragment): array {
 }
 
 beforeEach(function () {
+	$this->saved_globals = [
+		'simple_perms' => $GLOBALS['__test_simple_perms'] ?? null,
+		'is_web'       => $GLOBALS['config']['is_web'] ?? null,
+		'url_path'     => $GLOBALS['config']['url_path'] ?? null,
+		'base_path'    => $GLOBALS['config']['base_path'] ?? null,
+	];
+
 	$GLOBALS['__test_db_calls']     = [];
 	$GLOBALS['__test_sql']          = [];
 	$GLOBALS['__test_config']       = [];
@@ -99,10 +110,15 @@ afterEach(function () {
 		$GLOBALS['__test_sql'],
 		$GLOBALS['__test_enabled_plugins'],
 		$GLOBALS['__test_speed_calls'],
+		$GLOBALS['__test_db_calls'],
 		$_SESSION['sess_user_id']
 	);
 
-	$GLOBALS['__test_config'] = [];
+	$GLOBALS['__test_config']        = [];
+	$GLOBALS['__test_simple_perms']  = $this->saved_globals['simple_perms'];
+	$GLOBALS['config']['is_web']     = $this->saved_globals['is_web'];
+	$GLOBALS['config']['url_path']   = $this->saved_globals['url_path'];
+	$GLOBALS['config']['base_path']  = $this->saved_globals['base_path'];
 });
 
 describe('Webseer', function () {
@@ -333,6 +349,10 @@ describe('Poll ratio levels', function () {
 
 describe('Busiest Interface Utilization', function () {
 	it('uses the peak sample of each direction and looks the speed up once per data source', function () {
+		if (!defined('LEFTOVERS_SPEED_STUB')) {
+			$this->markTestSkipped('Cacti\'s interface speed lookup is already loaded');
+		}
+
 		$GLOBALS['__test_speed_calls'] = [];
 
 		$perc = busiest_interface_percentages([
@@ -346,19 +366,23 @@ describe('Busiest Interface Utilization', function () {
 	});
 
 	it('lists the peak utilization of each interface in the panel and the detail view', function (string $fn) {
-		// The panels include Cacti's lib/api_data_source.php, whose speed lookup
-		// this file stubs; point them at an empty copy so the two cannot clash
-		$root = sys_get_temp_dir() . '/intropage-leftovers-' . getmypid();
+		if (!defined('LEFTOVERS_SPEED_STUB')) {
+			$this->markTestSkipped('Cacti\'s interface speed lookup is already loaded');
+		}
 
+		// The panels include Cacti's lib/api_data_source.php, whose speed lookup
+		// this file stubs; point them at an empty copy so the two cannot clash.
+		// afterEach restores base_path.
+		$root = tempnam(sys_get_temp_dir(), 'intropage-leftovers-');
+
+		unlink($root);
 		mkdir($root . '/lib', 0700, true);
 		file_put_contents($root . '/lib/api_data_source.php', "<?php\n");
 
-		$base_path                      = $GLOBALS['config']['base_path'];
 		$GLOBALS['config']['base_path'] = $root;
-
-		$GLOBALS['__test_config']      = ['dsstats_enable' => 'on'];
-		$GLOBALS['__test_speed_calls'] = [];
-		$GLOBALS['__test_query']       = leftovers_query([
+		$GLOBALS['__test_config']       = ['dsstats_enable' => 'on'];
+		$GLOBALS['__test_speed_calls']  = [];
+		$GLOBALS['__test_query']        = leftovers_query([
 			"WHERE hash='6632e1e0b58a565c135d7ff90440c335'"  => ['id' => 9, 'name' => 'Traffic'],
 			'FROM data_source_stats_hourly_cache'            => [
 				['local_data_id' => 4, 'rrd_name' => 'traffic_in', 'value' => 950, 'host_id' => 1, 'snmp_query_id' => 1, 'snmp_index' => 1],
@@ -367,19 +391,19 @@ describe('Busiest Interface Utilization', function () {
 			'FROM graph_templates_item' => ['graph_id' => 12, 'name_cache' => 'eth0'],
 		]);
 
-		if ($fn === 'busiest_interface_util') {
-			$fn(['id' => 1, 'height' => 'normal', 'data' => '', 'alarm' => 'grey'], 5);
+		try {
+			if ($fn === 'busiest_interface_util') {
+				$fn(['id' => 1, 'height' => 'normal', 'data' => '', 'alarm' => 'grey'], 5);
 
-			$output = leftovers_saved()[0];
-		} else {
-			$output = $fn()['detail'];
+				$output = leftovers_saved()[0];
+			} else {
+				$output = $fn()['detail'];
+			}
+		} finally {
+			unlink($root . '/lib/api_data_source.php');
+			rmdir($root . '/lib');
+			rmdir($root);
 		}
-
-		$GLOBALS['config']['base_path'] = $base_path;
-
-		unlink($root . '/lib/api_data_source.php');
-		rmdir($root . '/lib');
-		rmdir($root);
 
 		expect($output)->toContain('95<span class="inpa_sq color_red">')
 			->and($output)->not->toContain('>10<span')

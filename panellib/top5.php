@@ -144,7 +144,7 @@ function top5_availability_levels(): array {
 function top5_pollratio_levels(): array {
 	$levels = (string) read_config_option('intropage_alert_worst_polling_ratio');
 
-	if ($levels == '0.5/more') {
+	if ($levels === '0.5/more') {
 		$levels = '0.8/0.5';
 	}
 
