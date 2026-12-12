@@ -38,6 +38,18 @@ if (!function_exists('date_time_format')) {
 	}
 }
 
+if (!function_exists('config_value_exists')) {
+	function config_value_exists($name) {
+		return false;
+	}
+}
+
+if (!function_exists('display_tooltip')) {
+	function display_tooltip($text) {
+		return '';
+	}
+}
+
 if (!function_exists('cacti_escapeshellcmd')) {
 	function cacti_escapeshellcmd($string) {
 		return escapeshellcmd($string);
