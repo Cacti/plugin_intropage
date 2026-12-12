@@ -1453,7 +1453,7 @@ function intropage_reload_panel(): void {
 		// View glue: header markup is unit-tested via intropage_panel_header();
 		// this endpoint prints then exit()s, so it is unreachable from the unit suite.
 		// @codeCoverageIgnoreStart
-		$drop_url     = "$redirectPage/?intropage_action=droppanel&panel_id=$panel_id&dashboard_id=" . $_SESSION['dashboard_id'];
+		$drop_url     = "$redirectPage?intropage_action=droppanel&panel_id=$panel_id&dashboard_id=" . $_SESSION['dashboard_id'];
 		$force        = isset($panels[$panel['panel_id']]['force']) && $panels[$panel['panel_id']]['force'] === true;
 		$has_details  = !empty($spanel['details_func']);
 		$height_fixed = !empty($panels[$panel['panel_id']]['height_fixed']);
@@ -1470,6 +1470,8 @@ function intropage_reload_panel(): void {
 			print __('No Data Found.  Either wait for next check, <br/>or use the Force Reload if available.', 'intropage');
 		}
 	} else {
+		// This endpoint prints then exit()s, so it is unreachable from the unit suite.
+		// @codeCoverageIgnoreStart
 		print '<div class="panel_header color_grey">';
 		print '<div class="panel_name">' . __('Panel not found', 'intropage') . '</div>';
 
@@ -1477,31 +1479,41 @@ function intropage_reload_panel(): void {
 		print '</div>'; // end of header
 		print "<div class='panel_data'>";
 
-		if ($panel_id == 997) {	// exception for maint panel
-			if (function_exists('maint')) {
-				$maint_panel = get_panel($panel_id, $_SESSION['sess_user_id']);
-
-				if (is_array($maint_panel)) {
-					maint($maint_panel, $_SESSION['sess_user_id']);
-				}
-
-				// get_panel() resolves the numeric row id to the 'maint' panel_id; the
-				// data lookup must use that resolved id, not the numeric row id.
-				$maint_data = get_panel_data($maint_panel['panel_id'], $_SESSION['sess_user_id']);
-
-				if (is_array($maint_data) && trim((string) ($maint_data['data'] ?? '')) != '') {
-					print $maint_data['data'];
-				} else {
-					print __('No Data Found.  Either wait for next check, <br/>or use the Force Reload if available.', 'intropage');
-				}
-			}
-		} else {
-			print __('Panel not found', 'intropage');
-		}
+		print __('Panel not found', 'intropage');
+		// @codeCoverageIgnoreEnd
 	}
 
 	print '</div>'; // end of panel_data
 	exit;
+}
+
+/**
+ * Builds the title row of a panel's detail view.
+ *
+ * @param array $data The detail function's result: 'name' and 'alarm'.
+ *
+ * @return string The title row markup, with the name and colour escaped.
+ */
+function intropage_detail_title(array $data): string {
+	return '<div class="cactiTableTitleRow">'
+		. '<div class="cactiTableTitle">' . html_escape((string) $data['name']) . '</div>'
+		. '<div class="cactiTableButton"><i class="fas fa-circle color_' . html_escape((string) $data['alarm']) . '_bubble"></i></div>'
+		. '</div>';
+}
+
+/**
+ * Builds the label of a panel row in the panel settings form: the panel
+ * name and its description as a tooltip.
+ *
+ * @param array $panel The panel row: 'name' and 'description'.
+ *
+ * @return string The label markup, with the name and description escaped.
+ */
+function intropage_panel_setting_label(array $panel): string {
+	return '<div class="formFieldName">' . html_escape((string) $panel['name']) . '</div>'
+		. '<div class="cactiTooltipHint fa fa-question-circle">'
+		. '<span style="display:none;">' . html_escape((string) $panel['description']) . '</span>'
+		. '</div>';
 }
 
 /**
@@ -1562,13 +1574,11 @@ function intropage_detail_panel(): void {
 		} else {
 			$data['detail'] = __('Details Function does not exist.', 'intropage');
 		}
-		// @codeCoverageIgnoreEnd
 
-		print '<div class="cactiTableTitleRow">';
-		print '<div class="cactiTableTitle">' . $data['name'] . '</div>';
-		print '<div class="cactiTableButton"><i class="fas fa-circle color_' . $data['alarm'] . '_bubble"></i></div>';
-		print '</div>';
+		// Printed before exit(); the title markup is unit-tested via intropage_detail_title().
+		print intropage_detail_title($data);
 		print $data['detail'];
+		// @codeCoverageIgnoreEnd
 	} else {
 		print __('Panel Not Found', 'intropage');
 	}
@@ -1852,8 +1862,8 @@ function intropage_poller_due_panels(): array {
 }
 
 /**
- * Deletes dashboard links and panel data rows of users that no longer
- * exist, a bounded number per call. The user_remove hook does this when a
+ * Deletes dashboard links, panel data rows, dashboards and auto-refresh
+ * markers of users that no longer exist, a bounded number per call. The user_remove hook does this when a
  * user is deleted while the plugin is active; rows are left behind when it
  * was not. System rows (user 0) are never touched, and nothing is deleted
  * when the user table cannot be read or is empty.
@@ -1878,6 +1888,17 @@ function intropage_purge_orphan_rows(int $limit = 500): void {
 		WHERE user_id > 0
 		AND user_id NOT IN (SELECT id FROM user_auth)
 		LIMIT ' . $limit);
+
+	db_execute('DELETE FROM plugin_intropage_dashboard
+		WHERE user_id > 0
+		AND user_id NOT IN (SELECT id FROM user_auth)
+		LIMIT ' . $limit);
+
+	// Auto-refresh markers are named ar_displayed_<user id>.
+	db_execute("DELETE FROM plugin_intropage_trends
+		WHERE name REGEXP '^ar_displayed_[0-9]+$'
+		AND CAST(SUBSTRING(name, 14) AS UNSIGNED) NOT IN (SELECT id FROM user_auth)
+		LIMIT " . $limit);
 
 	intropage_purge_orphan_filters($limit);
 	intropage_purge_render_cache($limit);
@@ -3204,10 +3225,7 @@ function intropage_configure_panel(): void {
 
 			print '<div id="row_crefresh_' . $panel['id'] . '" class="formRow ' . $class . '">
 				<div class="formColumnLeft">
-					<div class="formFieldName">' . $panel['name'] . '</div>
-					<div class="cactiTooltipHint fa fa-question-circle">
-						<span style="display:none;">' . $panel['description'] . '<span>
-					</div>
+					' . intropage_panel_setting_label($panel) . '
 				</div>
 				<div class="formColumnRight">
 					<div class="formData">';
@@ -3253,10 +3271,7 @@ function intropage_configure_panel(): void {
 
 				print '<div id="row_crefresh_' . $panel['id'] . '" class="formRow ' . $class . '">
 					<div class="formColumnLeft">
-						<div class="formFieldName">' . $panel['name'] . '</div>
-						<div class="cactiTooltipHint fa fa-question-circle">
-							<span style="display:none;">' . $panel['description'] . '<span>
-						</div>
+						' . intropage_panel_setting_label($panel) . '
 					</div>
 					<div class="formColumnRight">
 						<div class="formData">';
@@ -3297,10 +3312,7 @@ function intropage_configure_panel(): void {
 
 				print '<div id="row_crefresh_' . $panel['id'] . '" class="formRow ' . $class . '">
 					<div class="formColumnLeft">
-						<div class="formFieldName">' . $panel['name'] . '</div>
-						<div class="cactiTooltipHint fa fa-question-circle">
-							<span style="display:none;">' . $panel['description'] . '<span>
-						</div>
+						' . intropage_panel_setting_label($panel) . '
 					</div>
 					<div class="formColumnRight">
 						<div class="formData">';
