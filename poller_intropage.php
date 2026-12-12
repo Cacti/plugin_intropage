@@ -278,7 +278,7 @@ function intropage_gather_stats(): array {
 
 		// process normal panels
 		if (isset($panel['update_func']) && $panel['update_func'] != '' && is_panel_enabled($upanel['panel_id'])) {
-			$qpanel = get_panel($upanel['panel_id'], $upanel['user_id']);
+			$qpanel = get_panel(intropage_poller_panel_ref($upanel), $upanel['user_id']);
 
 			$function      = $panel['update_func'];
 			$function_name = (string) $function;
