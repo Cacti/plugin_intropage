@@ -193,9 +193,9 @@ function top5_ping($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'],0,37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'],0,37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . round($host['avg_time'], 2) . ' ms</td>';
@@ -276,9 +276,9 @@ function top5_availability($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . round($host['availability'],2) . " % <span class='inpa_sq color_" . $color . "'></span></td></tr>";
@@ -358,9 +358,9 @@ function top5_polltime($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . __('%s Secs', round($host['polling_time'], 2), 'intropage') . "<span class='inpa_sq color_" . $color . "'></span></td></tr>";
@@ -444,9 +444,9 @@ function top5_pollratio($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . number_format_i18n($host['failed_polls'], 0) . '</td>';
