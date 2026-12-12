@@ -1529,6 +1529,32 @@ function analyse_login_detail(): array {
 	return $panel;
 }
 
+/**
+ * Render edit links for a list of devices in the analyze detail view.
+ *
+ * @param array<int,array<string,mixed>>|false $hosts Rows with id, description and hostname
+ * @param bool $with_hostname Append the hostname after the description
+ *
+ * @return string HTML links, escaped for output
+ */
+function analyse_host_links($hosts, bool $with_hostname): string {
+	global $config;
+
+	$html = '';
+
+	if (!cacti_sizeof($hosts)) {
+		return $html;
+	}
+
+	foreach ($hosts as $host) {
+		$html .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s%s (ID: %d)</a><br/>',
+			html_escape($config['url_path']), $host['id'], html_escape($host['description']),
+			$with_hostname ? ' ' . html_escape($host['hostname']) : '', $host['id']);
+	}
+
+	return $html;
+}
+
 // ------------------------------------ analyse_tree_host_graph  -----------------------------------------------------
 /**
  * Detail-view renderer for the 'analyse_tree_host_graph' panel, showing
@@ -1604,11 +1630,7 @@ function analyse_tree_host_graph_detail(): array {
 					$q_host_cond",
 					[$row['hostname'], (int) $row['snmp_port']]);
 
-				if (cacti_sizeof($sql_hosts)) {
-					foreach ($sql_hosts as $row2) {
-						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s %s (ID: %d)</a><br/>', html_escape($config['url_path']), $row2['id'], html_escape($row2['description']), html_escape($row2['hostname']), $row2['id']);
-					}
-				}
+				$panel['detail'] .= analyse_host_links($sql_hosts, true);
 			}
 		}
 	}
@@ -1865,11 +1887,7 @@ function analyse_tree_host_graph_detail(): array {
 					$q_host_cond",
 					[$row['description']]);
 
-				if (cacti_sizeof($sql_hosts)) {
-					foreach ($sql_hosts as $row2) {
-						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s (ID: %d)</a><br/>', html_escape($config['url_path']), $row2['id'], html_escape($row2['description']), $row2['id']);
-					}
-				}
+				$panel['detail'] .= analyse_host_links($sql_hosts, false);
 			}
 		}
 	}
