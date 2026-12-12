@@ -256,7 +256,7 @@ function intropage_initialize_database(): void {
 	$data['columns'][] = ['name' => 'panel_id', 'type' => 'varchar(50)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'last_update', 'type' => 'timestamp', 'default' => 'CURRENT_TIMESTAMP', 'NULL' => false];
-	$data['columns'][] = ['name' => 'last_trend_update', 'type' => 'timestamp', 'NULL' => false];
+	$data['columns'][] = ['name' => 'last_trend_update', 'type' => 'timestamp', 'default' => 'CURRENT_TIMESTAMP', 'NULL' => false];
 	$data['columns'][] = ['name' => 'data', 'type' => 'mediumtext', 'NULL' => true];
 	$data['columns'][] = ['name' => 'priority', 'type' => 'int(3)', 'default' => '30', 'NULL' => false];
 	$data['columns'][] = ['name' => 'alarm', 'type' => "enum('red','green','yellow','grey')", 'default' => 'green', 'NULL' => false];
@@ -325,11 +325,10 @@ function intropage_initialize_database(): void {
 	$data['columns'][] = ['name' => 'dashboard_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'name', 'type' => 'varchar(30)', 'NULL' => true];
 	$data['columns'][] = ['name' => 'shared', 'type' => 'int(1)', 'NULL' => false, 'default' => 0];
+	$data['primary']   = 'user_id`, `dashboard_id';
 	$data['type']      = 'InnoDB';
 	$data['comment']   = 'panel x dashboard name';
 	api_plugin_db_table_create('intropage', 'plugin_intropage_dashboard', $data);
-
-	db_execute('ALTER TABLE plugin_intropage_dashboard ADD PRIMARY KEY (user_id, dashboard_id)');
 
 	intropage_create_panel_registration_table();
 	intropage_create_dashboard_filter_table();
@@ -464,8 +463,10 @@ function intropage_upgrade_database(): void {
 			db_execute('UPDATE plugin_intropage_panel_data
 				SET alarm = "grey" WHERE alarm = "gray"');
 
-			db_execute('ALTER TABLE plugin_intropage_panel_dashboard
-				ADD PRIMARY KEY (panel_id, user_id, dashboard_id)');
+			if (!db_index_exists('plugin_intropage_panel_dashboard', 'PRIMARY')) {
+				db_execute('ALTER TABLE plugin_intropage_panel_dashboard
+					ADD PRIMARY KEY (panel_id, user_id, dashboard_id)');
+			}
 
 			db_execute('ALTER TABLE plugin_intropage_panel_data
 				MODIFY COLUMN `alarm` enum("red","green","yellow","grey") COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT "green"');
@@ -587,4 +588,26 @@ function intropage_upgrade_database(): void {
 	if (!db_table_exists('plugin_intropage_panel_render_cache')) {
 		intropage_create_panel_render_cache_table();
 	}
+
+	intropage_upgrade_last_trend_update_default();
+}
+
+/**
+ * Gives plugin_intropage_panel_data.last_trend_update a default. Installs
+ * created by initialize_database() before it set one have the column as
+ * NOT NULL without a default, so a strict-mode server refuses a panel data
+ * row that does not name it. Self-guarded: does nothing once the column has
+ * a default, or when the column does not exist.
+ *
+ * @return void
+ */
+function intropage_upgrade_last_trend_update_default(): void {
+	$column = db_fetch_row("SHOW COLUMNS FROM plugin_intropage_panel_data LIKE 'last_trend_update'");
+
+	if (!cacti_sizeof($column) || $column['Default'] !== null) {
+		return;
+	}
+
+	db_execute('ALTER TABLE plugin_intropage_panel_data
+		MODIFY COLUMN last_trend_update TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP');
 }
