@@ -13,6 +13,9 @@
 * issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
 * issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
 * security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
+* security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
+* security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
+* issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
 
 --- 5.0.1 ---
 
