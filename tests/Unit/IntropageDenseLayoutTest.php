@@ -95,8 +95,12 @@ it('builds the panel grid classes of each layout', function (string $layout, boo
 	'dense, wide'    => ['dense', true, 'container_col_6 layout_dense'],
 ]);
 
-it('reads a dashboard layout from its own user setting', function () {
-	$GLOBALS['__test_user_setting'] = ['intropage_layout_3' => 'dense', 'intropage_layout_4' => 'bogus'];
+it('reads a dashboard layout from its own user setting, never from the session cache', function () {
+	$stored = [7 => ['intropage_layout_3' => 'dense', 'intropage_layout_4' => 'bogus']];
+
+	$GLOBALS['__test_query'] = function ($kind, $sql, $params) use ($stored) {
+		return $kind === 'cell' && strpos($sql, 'FROM settings_user') !== false ? ($stored[$params[0]][$params[1]] ?? false) : '';
+	};
 
 	expect(intropage_dashboard_layout(3, 7))->toBe('dense')
 		->and(intropage_dashboard_layout(4, 7))->toBe('standard')

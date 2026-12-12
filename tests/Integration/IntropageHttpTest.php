@@ -962,6 +962,25 @@ describe('dashboards', function () {
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe(0);
 	});
 
+	it('draws the standard layout at once when the dense layout is removed behind the session', function () {
+		$client = intropage_e2e_client('e2e_viewer');
+		$user   = intropage_e2e_user_id('e2e_viewer');
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'layout_dense_1', 'header' => 'false']);
+
+		expect($client->get('dashboard_id=1&header=false')['body'])->toContain(' layout_dense">');
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'layout_standard_1', 'header' => 'false']);
+
+		expect($client->get('dashboard_id=1&header=false')['body'])->not->toContain(' layout_dense">');
+
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$user, 'intropage_layout_1', 'dense']);
+		expect($client->get('dashboard_id=1&header=false')['body'])->toContain(' layout_dense">');
+
+		intropage_e2e_exec('DELETE FROM settings_user WHERE user_id = ?', [$user]);
+		expect($client->get('dashboard_id=1&header=false')['body'])->not->toContain(' layout_dense">');
+	});
+
 	it('copies the layout of a shared dashboard', function () {
 		$owner = intropage_e2e_user_id('e2e_other');
 		$user  = intropage_e2e_user_id('e2e_viewer');

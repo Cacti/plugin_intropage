@@ -529,7 +529,12 @@ function intropage_dashboard_layout_setting(int $dashboard_id): string {
 }
 
 /**
- * Reads the layout of one of a user's dashboards.
+ * Reads the layout of one of a user's dashboards. The value comes from the
+ * database, not read_user_setting(): that function keeps one session cache
+ * keyed by setting name alone, so a layout removed behind the session's back
+ * (choosing standard, removing the dashboard) would keep drawing as dense,
+ * and reading another user's shared dashboard would put that user's layout
+ * in the cache under the viewer's own dashboard id.
  *
  * @param int $dashboard_id The dashboard id.
  * @param int $user_id      The user who owns the dashboard.
@@ -537,7 +542,11 @@ function intropage_dashboard_layout_setting(int $dashboard_id): string {
  * @return string 'dense' or 'standard'.
  */
 function intropage_dashboard_layout(int $dashboard_id, int $user_id): string {
-	$layout = read_user_setting(intropage_dashboard_layout_setting($dashboard_id), 'standard', false, $user_id);
+	$layout = db_fetch_cell_prepared('SELECT value
+		FROM settings_user
+		WHERE user_id = ?
+		AND name = ?',
+		[$user_id, intropage_dashboard_layout_setting($dashboard_id)]);
 
 	return $layout === 'dense' ? 'dense' : 'standard';
 }
