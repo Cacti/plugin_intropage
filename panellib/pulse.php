@@ -77,27 +77,33 @@ function register_pulse(): array {
 
 /**
  * Parses the pinned data sources setting: local data ids, each optionally
- * followed by a colon and one data source name, separated by commas or white
- * space. Malformed entries and duplicates are dropped.
+ * followed by a colon and one data source name and by a tilde, separated by
+ * commas or white space. The tilde marks a data source whose lower values are
+ * better, such as polling time or latency. Malformed entries and duplicates
+ * are dropped; of a repeated data source the first entry counts.
  *
  * @param string $setting The raw setting value.
  *
- * @return array<int, array{local_data_id: int, rrd_name: string}> At most
- *                                                                 INTROPAGE_PULSE_TICKER_MAX entries; an empty
- *                                                                 rrd_name stands for every data source name.
+ * @return array<int, array{local_data_id: int, rrd_name: string, lower_is_better: bool}> At most
+ *         INTROPAGE_PULSE_TICKER_MAX entries; an empty rrd_name stands for every
+ *         data source name.
  */
 function pulse_ticker_pins(string $setting): array {
 	$pins = [];
 
 	foreach (preg_split('/[\s,]+/', trim($setting), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $entry) {
-		if (preg_match('/\A([1-9][0-9]{0,9})(?::([A-Za-z0-9_]{1,19}))?\z/', $entry, $match) !== 1) {
+		if (preg_match('/\A([1-9][0-9]{0,9})(?::([A-Za-z0-9_]{1,19}))?(~)?\z/', $entry, $match) !== 1) {
 			continue;
 		}
 
 		$key = $match[1] . ':' . ($match[2] ?? '');
 
 		if (!isset($pins[$key])) {
-			$pins[$key] = ['local_data_id' => (int) $match[1], 'rrd_name' => $match[2] ?? ''];
+			$pins[$key] = [
+				'local_data_id'   => (int) $match[1],
+				'rrd_name'        => $match[2] ?? '',
+				'lower_is_better' => ($match[3] ?? '') === '~'
+			];
 		}
 	}
 
@@ -173,8 +179,8 @@ function pulse_ticker_rows(string $where, array $params, string $cond, int $limi
  * @param int $user_id The panel user.
  *
  * @return array<int, array<string, mixed>> Rows with local_data_id,
- *                                          name_cache, rrd_name, current and
- *                                          baseline.
+ *                                          name_cache, rrd_name, current,
+ *                                          baseline and lower_is_better.
  */
 function pulse_ticker_items(int $user_id): array {
 	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND dl.host_id');
@@ -197,7 +203,7 @@ function pulse_ticker_items(int $user_id): array {
 				$params[] = $pin['rrd_name'];
 			}
 
-			$groups[] = [$where . ' ORDER BY last.rrd_name', $params, INTROPAGE_PULSE_TICKER_MAX];
+			$groups[] = [$where . ' ORDER BY last.rrd_name', $params, INTROPAGE_PULSE_TICKER_MAX, $pin['lower_is_better']];
 		}
 	} else {
 		// Interface traffic and host CPU are the stock data templates the
@@ -211,7 +217,7 @@ function pulse_ticker_items(int $user_id): array {
 		foreach ($signals as [$where, $params]) {
 			// The id and name break ties, so the pages below neither repeat nor
 			// skip rows of equal value.
-			$groups[] = [$where . ' ORDER BY current DESC, last.local_data_id, last.rrd_name', $params, INTROPAGE_PULSE_TICKER_PER_SIGNAL];
+			$groups[] = [$where . ' ORDER BY current DESC, last.local_data_id, last.rrd_name', $params, INTROPAGE_PULSE_TICKER_PER_SIGNAL, false];
 		}
 	}
 
@@ -219,7 +225,7 @@ function pulse_ticker_items(int $user_id): array {
 	$seen     = [];
 	$visible  = [];
 
-	foreach ($groups as [$where, $params, $quota]) {
+	foreach ($groups as [$where, $params, $quota, $lower_is_better]) {
 		$taken  = 0;
 		$offset = 0;
 
@@ -247,7 +253,7 @@ function pulse_ticker_items(int $user_id): array {
 
 				if ($visible[$id]) {
 					$seen[$key] = true;
-					$items[]    = $row;
+					$items[]    = $row + ['lower_is_better' => $lower_is_better];
 					$taken++;
 				}
 			}
@@ -286,6 +292,24 @@ function pulse_delta(float $current, ?float $baseline): array {
 	return $change > 0
 		? ['text' => '▲ ' . $amount . '%', 'direction' => 'up']
 		: ['text' => '▼ ' . $amount . '%', 'direction' => 'down'];
+}
+
+/**
+ * Decides whether a change is good or bad news. A rise is good and a fall bad
+ * unless lower values are better, which swaps them. A flat or unknown change
+ * is neither.
+ *
+ * @param string $direction       The direction of pulse_delta(): up, down, flat or none.
+ * @param bool   $lower_is_better Whether a lower value is the better one.
+ *
+ * @return string good, bad or an empty string.
+ */
+function pulse_tone(string $direction, bool $lower_is_better): string {
+	if ($direction !== 'up' && $direction !== 'down') {
+		return '';
+	}
+
+	return ($direction === 'down') === $lower_is_better ? 'good' : 'bad';
 }
 
 /**
@@ -342,18 +366,20 @@ function pulse_format_value(float $value): string {
  * Builds one ticker item. Every text is escaped here, because the panel body
  * is stored and printed as HTML.
  *
- * @param string     $name     The data source title.
- * @param string     $rrd_name The data source name within it.
- * @param float      $current  The latest value.
- * @param float|null $baseline The daily average, or null.
+ * @param string     $name            The data source title.
+ * @param string     $rrd_name        The data source name within it.
+ * @param float      $current         The latest value.
+ * @param float|null $baseline        The daily average, or null.
+ * @param bool       $lower_is_better Whether a lower value is the better one.
  *
  * @return string
  */
-function pulse_ticker_item(string $name, string $rrd_name, float $current, ?float $baseline): string {
+function pulse_ticker_item(string $name, string $rrd_name, float $current, ?float $baseline, bool $lower_is_better = false): string {
 	$delta = pulse_delta($current, $baseline);
 	$label = $name . ' - ' . $rrd_name;
+	$tone  = pulse_tone($delta['direction'], $lower_is_better);
 
-	return '<li class="pulseTick pulseTick--' . $delta['direction'] . '" title="' . html_escape($label) . '">'
+	return '<li class="pulseTick pulseTick--' . $delta['direction'] . ($tone !== '' ? ' pulseTick--' . $tone : '') . '" title="' . html_escape($label) . '">'
 		. '<span class="pulseTickName">' . html_escape($name) . ' <span class="pulseTickDs">' . html_escape($rrd_name) . '</span></span>'
 		. '<span class="pulseTickValue">' . html_escape(pulse_format_value($current)) . '</span>'
 		. '<span class="pulseTickDelta">' . html_escape($delta['text']) . '</span>'
@@ -408,7 +434,8 @@ function pulse_ticker($panel, $user_id): void {
 			(string) $item['name_cache'],
 			(string) $item['rrd_name'],
 			(float) $item['current'],
-			is_numeric($item['baseline']) ? (float) $item['baseline'] : null
+			is_numeric($item['baseline']) ? (float) $item['baseline'] : null,
+			!empty($item['lower_is_better'])
 		);
 	}
 
