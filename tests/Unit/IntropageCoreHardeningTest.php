@@ -155,7 +155,7 @@ describe('is_panel_allowed', function () {
 			return $kind === 'assoc' ? [] : '';
 		};
 
-		expect(is_panel_allowed('ntp_dns', 304))->toBeFalse();
+		expect(is_panel_allowed('ntp_dns', 5304))->toBeFalse();
 	});
 
 	it('still reads a valid permission set', function () {
@@ -167,7 +167,7 @@ describe('is_panel_allowed', function () {
 			return $kind === 'assoc' ? [] : '';
 		};
 
-		expect(is_panel_allowed('ntp_dns', 305))->toBeTrue();
+		expect(is_panel_allowed('ntp_dns', 5305))->toBeTrue();
 	});
 });
 
