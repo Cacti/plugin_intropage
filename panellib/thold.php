@@ -116,6 +116,41 @@ function register_thold(): array {
 	return $panels;
 }
 
+/**
+ * Tells whether the Threshold event panels can read Thold's log: the plugin
+ * is enabled and its library provides the permission-aware log query.
+ *
+ * @return bool True when get_allowed_threshold_logs() can be called.
+ */
+function intropage_thold_events_available(): bool {
+	return api_plugin_is_enabled('thold')
+		&& intropage_load_thold_functions()
+		&& function_exists('get_allowed_threshold_logs');
+}
+
+/**
+ * Fetches the newest Threshold log events a user may see. Thold's own query
+ * applies the user's graph permissions; the rows are further limited to the
+ * devices the user may see, as on the other device panels.
+ *
+ * @param int $user_id The user the events are listed for.
+ * @param int $limit   The most events returned.
+ *
+ * @return array The log rows (description, time, status, ...), newest first.
+ */
+function intropage_thold_event_rows(int $user_id, int $limit): array {
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'gl.host_id');
+
+	if (!$simple && $allowed === false) {
+		return [];
+	}
+
+	$total = 0;
+	$rows  = get_allowed_threshold_logs($cond, 'tl.time DESC', $limit, $total, $user_id);
+
+	return is_array($rows) ? $rows : [];
+}
+
 // ------------------------------------ thold event -----------------------------------------------------
 /**
  * Data-update function for the 'thold_event' panel: lists the most
@@ -142,53 +177,15 @@ function thold_event($panel, $user_id): void {
 	// can reach yellow for a log that only contains warning/breach events.
 	$panel['alarm'] = 'green';
 
-	if (!api_plugin_is_enabled('thold')) {
+	if (!intropage_thold_events_available()) {
 		$panel['alarm']  = 'yellow';
 		$panel['data']   = __('Plugin Thold isn\'t installed or started', 'intropage');
 		$panel['detail'] = false;
+	} elseif (!intropage_user_realm_auth('thold_graph.php', (int) $user_id)) {
+		$panel['alarm'] = 'grey';
+		$panel['data']  = __('You don\'t have plugin permission', 'intropage');
 	} else {
-		$simple_perms = get_simple_device_perms($user_id);
-
-		if (!$simple_perms) {
-			$allowed_devices = intropage_get_allowed_devices($user_id);
-			$host_cond       = 'IN (' . $allowed_devices . ')';
-		} else {
-			$allowed_devices = false;
-			$q_host_cond     = '';
-		}
-
-		if (!$simple_perms) {
-			$q_host_cond = 'WHERE td.host_id ' . $host_cond;
-		}
-
-		if ($allowed_devices !== false || $simple_perms) {
-			$data = db_fetch_assoc_prepared("SELECT tl.description AS description,tl.time AS time,
-				tl.status AS status, uap0.user_id AS user0, uap1.user_id AS user1, uap2.user_id AS user2
-				FROM plugin_thold_log AS tl
-				INNER JOIN thold_data AS td
-				ON tl.threshold_id=td.id
-				INNER JOIN graph_local AS gl
-				ON gl.id=td.local_graph_id
-				LEFT JOIN graph_templates AS gt
-				ON gt.id=gl.graph_template_id
-				LEFT JOIN graph_templates_graph AS gtg
-				ON gtg.local_graph_id=gl.id
-				LEFT JOIN host AS h
-				ON h.id=gl.host_id
-				LEFT JOIN user_auth_perms AS uap0
-				ON (gl.id=uap0.item_id AND uap0.type=1 AND uap0.user_id = ?)
-				LEFT JOIN user_auth_perms AS uap1
-				ON (gl.host_id=uap1.item_id AND uap1.type=3 AND uap1.user_id = ?)
-				LEFT JOIN user_auth_perms AS uap2
-				ON (gl.graph_template_id=uap2.item_id AND uap2.type=4 AND uap2.user_id = ?)
-				$q_host_cond
-				HAVING (user0 IS NULL OR (user1 IS NULL OR user2 IS NULL))
-				ORDER BY `time` DESC
-				LIMIT " . $lines,
-				[$user_id, $user_id, $user_id]);
-		} else {
-			$data = [];
-		}
+		$data = intropage_thold_event_rows((int) $user_id, $lines);
 
 		if (cacti_sizeof($data)) {
 			$panel['data'] .= '<table class="cactiTable inpa_fixed">';
@@ -283,7 +280,7 @@ function graph_thold($panel, $user_id, $timespan = 0): void {
 	if (!api_plugin_is_enabled('thold')) {
 		$panel['alarm'] = 'grey';
 		$panel['data']  = __('Thold plugin not installed/running', 'intropage');
-	} elseif (api_plugin_user_realm_auth('thold_graph.php')) {
+	} elseif (intropage_user_realm_auth('thold_graph.php', (int) $user_id)) {
 		if ($timespan == 0) {
 			if (isset($_SESSION['sess_user_id'])) {
 				$timespan = read_user_setting('intropage_timespan', read_config_option('intropage_timespan'), false, $_SESSION['sess_user_id']);
@@ -305,8 +302,9 @@ function graph_thold($panel, $user_id, $timespan = 0): void {
 			FROM plugin_intropage_trends
 			WHERE cur_timestamp > date_sub(NOW(), INTERVAL ? SECOND)
 			AND name = 'thold_trig'
+			AND user_id = ?
 			ORDER BY cur_timestamp ASC",
-			[$timespan]);
+			[$timespan, $user_id]);
 
 		if (cacti_sizeof($rows)) {
 			$graph['line']['title1']         = __('Triggered', 'intropage');
@@ -332,8 +330,9 @@ function graph_thold($panel, $user_id, $timespan = 0): void {
 			FROM plugin_intropage_trends
 			WHERE cur_timestamp > date_sub(NOW(), INTERVAL ? SECOND)
 			AND name = 'thold_brea'
+			AND user_id = ?
 			ORDER BY cur_timestamp ASC",
-			[$timespan]);
+			[$timespan, $user_id]);
 
 		if (cacti_sizeof($rows)) {
 			$graph['line']['title2']         = __('Breached', 'intropage');
@@ -359,8 +358,9 @@ function graph_thold($panel, $user_id, $timespan = 0): void {
 			FROM plugin_intropage_trends
 			WHERE cur_timestamp > date_sub(NOW(), INTERVAL ? SECOND)
 			AND name = 'thold_disa'
+			AND user_id = ?
 			ORDER BY cur_timestamp ASC",
-			[$timespan]);
+			[$timespan, $user_id]);
 
 		if (cacti_sizeof($rows)) {
 			$graph['line']['title3']         = __('Disabled', 'intropage');
@@ -525,53 +525,22 @@ function graph_thold_detail(): array {
 function thold_event_detail(): array {
 	global $config;
 
-	intropage_load_thold_functions();
-
 	$panel = [
 		'name'   => __('Last Threshold Events', 'intropage'),
 		'alarm'  => 'green',
 		'detail' => '',
 	];
 
-	if (!api_plugin_is_enabled('thold')) {
+	$user_id = (int) ($_SESSION['sess_user_id'] ?? 0);
+
+	if (!intropage_thold_events_available()) {
 		$panel['alarm']  = 'yellow';
 		$panel['detail'] = __('Plugin Thold isn\'t installed or started', 'intropage');
+	} elseif (!intropage_user_realm_auth('thold_graph.php', $user_id)) {
+		$panel['alarm']  = 'grey';
+		$panel['detail'] = __('You don\'t have permission to Thresholds', 'intropage');
 	} else {
-		$simple_perms = get_simple_device_perms($_SESSION['sess_user_id']);
-
-		if (!$simple_perms) {
-			$allowed_devices = intropage_get_allowed_devices($_SESSION['sess_user_id']);
-			$host_cond       = 'IN (' . $allowed_devices . ')';
-			$q_host_cond     = 'WHERE td.host_id ' . $host_cond;
-		} else {
-			$allowed_devices = false;
-			$q_host_cond     = '';
-		}
-
-		$data = db_fetch_assoc_prepared("SELECT tl.description as description,tl.time as time,
-			tl.status as status, uap0.user_id AS user0, uap1.user_id AS user1, uap2.user_id AS user2
-			FROM plugin_thold_log AS tl
-			INNER JOIN thold_data AS td
-			ON tl.threshold_id=td.id
-			INNER JOIN graph_local AS gl
-			ON gl.id=td.local_graph_id
-			LEFT JOIN graph_templates AS gt
-			ON gt.id=gl.graph_template_id
-			LEFT JOIN graph_templates_graph AS gtg
-			ON gtg.local_graph_id=gl.id
-			LEFT JOIN host AS h
-			ON h.id=gl.host_id
-			LEFT JOIN user_auth_perms AS uap0
-			ON (gl.id=uap0.item_id AND uap0.type=1 AND uap0.user_id = ?)
-			LEFT JOIN user_auth_perms AS uap1
-			ON (gl.host_id=uap1.item_id AND uap1.type=3 AND uap1.user_id = ?)
-			LEFT JOIN user_auth_perms AS uap2
-			ON (gl.graph_template_id=uap2.item_id AND uap2.type=4 AND uap2.user_id = ?)
-			$q_host_cond
-			HAVING (user0 IS NULL OR (user1 IS NULL OR user2 IS NULL))
-			ORDER BY `time` DESC
-			LIMIT 30",
-			[$_SESSION['sess_user_id'], $_SESSION['sess_user_id'], $_SESSION['sess_user_id']]);
+		$data = intropage_thold_event_rows($user_id, 30);
 
 		if (cacti_sizeof($data)) {
 			$panel['detail'] .= '<table class="cactiTable">';
