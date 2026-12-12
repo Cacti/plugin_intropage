@@ -143,8 +143,11 @@ function register_misc(): array {
 function ntp_dns($panel, $user_id): void {
 	global $config;
 
-	$ntp_server = read_config_option('intropage_ntp_server');
-	$dns_host   = read_config_option('intropage_dns_host');
+	// The settings are queried as given and shown escaped
+	$ntp_host   = (string) read_config_option('intropage_ntp_server');
+	$dns_name   = (string) read_config_option('intropage_dns_host');
+	$ntp_server = html_escape($ntp_host);
+	$dns_host   = html_escape($dns_name);
 
 	$panel['data']  = '<table class="cactiTable">';
 	$panel['alarm'] = 'green';
@@ -152,14 +155,14 @@ function ntp_dns($panel, $user_id): void {
 	if (empty($ntp_server)) {
 		$panel['alarm'] = 'grey';
 		$panel['data'] .= '<tr><td>' . __('No NTP server configured', 'intropage') . '<span class="inpa_sq color_grey"></span></td></tr>';
-	} elseif (!filter_var(trim($ntp_server), FILTER_VALIDATE_IP) && !filter_var(trim($ntp_server), FILTER_VALIDATE_DOMAIN)) {
+	} elseif (!filter_var(trim($ntp_host), FILTER_VALIDATE_IP) && !filter_var(trim($ntp_host), FILTER_VALIDATE_DOMAIN)) {
 		$panel['alarm'] = 'red';
 		$panel['data'] .= '<tr><td>' . __('Wrong NTP server configured - %s<br/>Please fix it in settings', $ntp_server, 'intropage') . '<span class="inpa_sq color_red"></span></td></tr>';
 	} else {
 		$i = 0;
 
 		while (true) {
-			$timestamp = ntp_time($ntp_server);
+			$timestamp = ntp_time($ntp_host);
 
 			if (is_numeric($timestamp)) {
 				break;
@@ -199,7 +202,7 @@ function ntp_dns($panel, $user_id): void {
 			$panel['data'] .= '<tr><td>' . __('Unable to contact the NTP server indicated.', 'intropage') . '</td></tr>';
 			$panel['data'] .= '<tr><td>' . 'Server: ' . $ntp_server . '</td></tr>';
 
-			$panel['data'] .= '<tr><td>' . 'Timestamp: ' . $timestamp . '</td></tr>';
+			$panel['data'] .= '<tr><td>' . 'Timestamp: ' . html_escape((string) $timestamp) . '</td></tr>';
 			$panel['data'] .= '<tr><td>' . __('Please check your configuration.', 'intropage') . '</td></tr>';
 		}
 	}
@@ -209,13 +212,13 @@ function ntp_dns($panel, $user_id): void {
 	if (empty($dns_host)) {
 		$panel['alarm'] = 'grey';
 		$panel['data'] .= '<tr><td>' . __('No DNS hostname configured', 'intropage') . '<span class="inpa_sq color_grey"></span></td></tr>';
-	} elseif (!filter_var(trim($dns_host), FILTER_VALIDATE_DOMAIN)) {
+	} elseif (!filter_var(trim($dns_name), FILTER_VALIDATE_DOMAIN)) {
 		$panel['alarm'] = 'red';
 		$panel['data'] .= '<tr><td>' . __('Wrong DNS hostname configured - %s<br/>Please fix it in settings', $dns_host, 'intropage') . '<span class="inpa_sq color_red"></span></td></tr>';
 	} else {
 		$start = microtime(true);
 
-		$dns_response = cacti_gethostinfo($dns_host, DNS_A | DNS_CNAME | DNS_AAAA);
+		$dns_response = cacti_gethostinfo($dns_name, DNS_A | DNS_CNAME | DNS_AAAA);
 
 		$total_time = 1000 * (microtime(true) - $start);
 
@@ -393,14 +396,14 @@ function webseer($panel, $user_id): void {
 		$panel['data'] .= __('Number of checks (all/disabled): ', 'intropage') . $all . ' / ' . $disa . '<br/>';
 		$panel['data'] .= __('Status (up/down): ', 'intropage') . $ok . ' / ' . $ko . '<br/><br/>';
 
-		$logs = db_fetch_assoc('SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
+		$logs = db_fetch_assoc("SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
 			UNIX_TIMESTAMP(pwul.lastcheck) AS secs
 			FROM plugin_webseer_urls_log AS pwul
 			INNER JOIN plugin_webseer_urls AS pwu
 			ON pwul.url_id = pwu.id
-			WHERE pwu.id = 1
+			WHERE pwu.enabled = 'on'
 			ORDER BY pwul.lastcheck DESC
-			LIMIT ' . ($lines - 4));
+			LIMIT " . ($lines - 4));
 
 		if (cacti_sizeof($logs) > 0) {
 			$panel['data'] .= '<table class="cactiTable">';
@@ -429,7 +432,7 @@ function webseer($panel, $user_id): void {
 					$panel['alarm'] = 'green';
 				}
 
-				$panel['data'] .= '<td class="rpad">' . $row['lastcheck'] . '</td>' .
+				$panel['data'] .= '<tr><td class="rpad">' . $row['lastcheck'] . '</td>' .
 					'<td class="rpad">' . html_escape($row['url']) . '</td>' .
 					'<td class="rpad"><span class="inpa_sq color_' . $color . '"></span>' . html_escape($row['http_code']) . ' (' . $text . ')</td></tr>';
 			}
@@ -462,14 +465,21 @@ function webseer_detail(): array {
 		'detail' => '',
 	];
 
-	$logs = db_fetch_assoc('SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
+	if (!api_plugin_is_enabled('webseer')) {
+		$panel['alarm']  = 'yellow';
+		$panel['detail'] = __('Plugin Webseer isn\'t installed or started', 'intropage');
+
+		return $panel;
+	}
+
+	$logs = db_fetch_assoc("SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
 		UNIX_TIMESTAMP(pwul.lastcheck) AS secs
 		FROM plugin_webseer_urls_log AS pwul
 		INNER JOIN plugin_webseer_urls AS pwu
 		ON pwul.url_id=pwu.id
-		WHERE pwu.id = 1
+		WHERE pwu.enabled = 'on'
 		ORDER BY pwul.lastcheck DESC
-		LIMIT 40');
+		LIMIT 40");
 
 	$panel['detail'] = '<table class="cactiTable"><tr class="tableHeader">';
 
@@ -548,7 +558,7 @@ function servcheck($panel, $user_id): void {
 
 		// servcheck < 0.3 uses another name
 		$dncolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-			WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
+			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
 
 		if (!$dncolumn) {
 			$dncolumn = 'name';
@@ -556,20 +566,24 @@ function servcheck($panel, $user_id): void {
 
 		// servcheck < 0.4 uses another name
 		$lchcolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-			WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
+			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
 
 		if (!$lchcolumn) {
 			$lchcolumn = 'lastcheck';
 		}
 
-		$tests = db_fetch_assoc('SELECT ' . $dncolumn . ' as name, type, id, ' . $lchcolumn . ' FROM plugin_servcheck_test');
+		// The latest result of each enabled test; a test that never ran has none
+		$tests = db_fetch_assoc("SELECT pst.id,
+			(SELECT psl.result FROM plugin_servcheck_log AS psl WHERE psl.test_id = pst.id ORDER BY psl.id DESC LIMIT 1) AS result
+			FROM plugin_servcheck_test AS pst
+			WHERE pst.enabled = 'on'");
 
 		foreach ($tests as $test) {
-			$state = db_fetch_cell_prepared('SELECT result FROM plugin_servcheck_log
-				WHERE test_id = ? ORDER BY id DESC LIMIT 1',
-				[$test['id']]);
+			if ($test['result'] === null) {
+				continue;
+			}
 
-			if ($state == 'ok') {
+			if ($test['result'] == 'ok') {
 				$ok++;
 			} else {
 				$ko++;
@@ -619,7 +633,7 @@ function servcheck($panel, $user_id): void {
 					$panel['alarm'] = 'green';
 				}
 
-				$panel['data'] .= '<td class="rpad">' . $row['lastcheck'] . '</td>' .
+				$panel['data'] .= '<tr><td class="rpad">' . $row['lastcheck'] . '</td>' .
 					'<td class="rpad">' . html_escape($row['name']) . '</td>' .
 					'<td class="rpad">' . html_escape($row['type']) . '</td>' .
 					'<td class="rpad"><span class="inpa_sq color_' . $color . '"></span>' . html_escape($row['result']) . '</td></tr>';
@@ -653,9 +667,16 @@ function servcheck_detail(): array {
 		'detail' => '',
 	];
 
+	if (!api_plugin_is_enabled('servcheck')) {
+		$panel['alarm']  = 'yellow';
+		$panel['detail'] = __('Plugin Servcheck isn\'t installed or started', 'intropage');
+
+		return $panel;
+	}
+
 	// servcheck < 0.3 uses another name
 	$dncolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-	WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
+	WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
 
 	if (!$dncolumn) {
 		$dncolumn = 'name';
@@ -663,7 +684,7 @@ function servcheck_detail(): array {
 
 	// servcheck < 0.4 uses another name
 	$lchcolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-		WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
 
 	if (!$lchcolumn) {
 		$lchcolumn = 'lastcheck';

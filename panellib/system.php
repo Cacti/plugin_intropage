@@ -304,7 +304,7 @@ function info($panel, $user_id): void {
 	if ($poller_options[read_config_option('poller_type')] == 'spine' && file_exists(read_config_option('path_spine')) && (function_exists('is_executable')) && (is_executable(read_config_option('path_spine')))) {
 		$spine_version = 'SPINE';
 
-		exec(read_config_option('path_spine') . ' --version', $out_array);
+		exec(cacti_escapeshellcmd(read_config_option('path_spine')) . ' --version', $out_array);
 
 		if (sizeof($out_array)) {
 			$spine_version = $out_array[0];
@@ -327,6 +327,8 @@ function info($panel, $user_id): void {
 	} else {
 		$xdata .= PHP_OS;
 	}
+
+	$xdata = html_escape($xdata);
 
 	$panel['data'] .= '<tr><td class="inpa_loglines" title="' . $xdata . '"><br/>' . __('Running on: ', 'intropage') . $xdata . '</td></tr>';
 
@@ -618,17 +620,18 @@ function boost($panel, $user_id): void {
 	$panel['data'] .= '<tr><td>' . __('Pending Records Threshold: %s', number_format_i18n($max_records, -1), 'intropage') . '</td></tr>';
 
 	if (is_numeric($next_run_time)) {
-		$next_run_time = date('Y-m-d H-i:s', (int) $next_run_time);
+		$next_run_time = date('Y-m-d H:i:s', (int) $next_run_time);
 	}
 
 	$panel['data'] .= '<tr><td>' . __('Approximate Next Start Time: %s', $next_run_time, 'intropage') . '</td></tr>';
 
 	$panel['data'] .= '<tr><td>' . __('Pending/Archived Records: %s / %s', number_format_i18n($pending_records, -1), number_format_i18n($arch_records, -1), 'intropage') . '</td></tr>';
 
-	if ($total_records > ($max_records - ($max_records / 10)) && $panel['alarm'] == 'green') {
-		$panel['alarm'] = 'yellow';
-	} elseif ($total_records > ($max_records - ($max_records / 20)) && $panel['alarm'] == 'green') {
+	// over 95% of the threshold is red, over 90% yellow
+	if ($total_records > ($max_records - ($max_records / 20)) && $panel['alarm'] == 'green') {
 		$panel['alarm'] = 'red';
+	} elseif ($total_records > ($max_records - ($max_records / 10)) && $panel['alarm'] == 'green') {
+		$panel['alarm'] = 'yellow';
 	}
 
 	$data_length = boost_table_size();
@@ -681,17 +684,20 @@ function extrem_trend(): void {
 					(name, value, user_id)
 					VALUES (?, ?, ?)',
 					['failed_polls', $count, $user['id']]);
-			}
 
-			if (db_table_exists('host_errors')) {
-				$count = db_fetch_cell("SELECT SUM(errors)
-					FROM host_errors
-					$q_host_cond");
+				if (db_table_exists('host_errors')) {
+					// host_errors keys its rows by host_id
+					$error_cond = $simple_perms ? '' : 'WHERE host_id IN (' . $allowed_devices . ')';
 
-				db_execute_prepared('INSERT INTO plugin_intropage_trends
-					(name, value, user_id)
-					VALUES (?, ?, ?)',
-					['host_errors', $count, $user['id']]);
+					$count = db_fetch_cell("SELECT SUM(errors)
+						FROM host_errors
+						$error_cond");
+
+					db_execute_prepared('INSERT INTO plugin_intropage_trends
+						(name, value, user_id)
+						VALUES (?, ?, ?)',
+						['host_errors', $count, $user['id']]);
+				}
 			}
 		}
 	}
@@ -831,12 +837,14 @@ function extrem($panel, $user_id): void {
 	if ($console_access) {
 		$columns['failed'] = __('Failed', 'intropage');
 
-		$data = db_fetch_assoc("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
+		$data = db_fetch_assoc_prepared("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
 			FROM plugin_intropage_trends
 			WHERE name = 'failed_polls'
+			AND user_id = ?
 			AND cur_timestamp > date_sub(now(), interval 1 day)
 			ORDER BY value desc, cur_timestamp
-			LIMIT $lines");
+			LIMIT $lines",
+			[$user_id]);
 
 		if (cacti_sizeof($data)) {
 			foreach ($data as $key => $row) {
@@ -850,12 +858,14 @@ function extrem($panel, $user_id): void {
 		if ($console_access) {
 			$columns['herrors'] = __('Host errors', 'intropage');
 
-			$data = db_fetch_assoc("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
+			$data = db_fetch_assoc_prepared("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
 				FROM plugin_intropage_trends
 				WHERE name = 'host_errors'
+				AND user_id = ?
 				AND cur_timestamp > date_sub(now(), interval 1 day)
 				ORDER BY value desc, cur_timestamp
-				LIMIT $lines");
+				LIMIT $lines",
+				[$user_id]);
 
 			if (cacti_sizeof($data)) {
 				foreach ($data as $key => $row) {
@@ -1077,12 +1087,14 @@ function extrem_detail(): array {
 
 		// host poller errros
 		if (db_table_exists('host_errors')) {
-			$data = db_fetch_assoc("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
+			$data = db_fetch_assoc_prepared("SELECT date_format(time(cur_timestamp),'%H:%i') AS `date`, value
 				FROM plugin_intropage_trends
 				WHERE name = 'host_errors'
+				AND user_id = ?
 				AND cur_timestamp > date_sub(now(), interval 1 day)
 				ORDER BY value desc, cur_timestamp
-				LIMIT 25");
+				LIMIT 25",
+				[$_SESSION['sess_user_id']]);
 
 			if (cacti_sizeof($data)) {
 				$j++;
@@ -1111,7 +1123,10 @@ function extrem_detail(): array {
 
 	$panel['detail'] .= '</tr>';
 
-	for ($k = 0; $k < $i; $k++) {
+	// Each column may have a different number of rows; $i only counts the last one
+	$row_count = cacti_sizeof($trows);
+
+	for ($k = 0; $k < $row_count; $k++) {
 		$panel['detail'] .= '<tr>';
 
 		for ($l = 0; $l <= $j; $l++) {

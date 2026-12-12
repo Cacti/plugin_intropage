@@ -88,6 +88,21 @@ function alert_merge_rows(array|false ...$results): array {
 	return $rows;
 }
 
+/**
+ * Returns the more severe of two alarm colors, in the order grey, green,
+ * yellow, red.
+ *
+ * @param string $current The alarm color so far.
+ * @param string $color   The color of the next row.
+ *
+ * @return string The more severe color.
+ */
+function alert_worse_color(string $current, string $color): string {
+	$rank = ['grey' => 0, 'green' => 1, 'yellow' => 2, 'red' => 3];
+
+	return ($rank[$color] ?? 0) > ($rank[$current] ?? 0) ? $color : $current;
+}
+
 // ------------------------------------ alert host -----------------------------------------------------
 /**
  * Data-update function for the 'alert_host' panel: gathers recently
@@ -161,7 +176,8 @@ function alert_host($panel, $user_id): void {
 			LIMIT " . $lines,
 			[$important_period]);
 
-		$result = alert_merge_rows($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
+		// Most severe first, so a full panel drops the least severe rows
+		$result = alert_merge_rows($sql_host_down, $sql_host_fall, $sql_host_reco, $sql_host_up);
 
 		$panel['data'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
@@ -173,7 +189,16 @@ function alert_host($panel, $user_id): void {
 		$i = 0;
 
 		if (cacti_sizeof($result)) {
+			$more = false;
+
 			foreach ($result as $line) {
+				// Rows are ordered most severe first; the rest are in the detail view
+				if ($i >= $lines) {
+					$more = true;
+
+					break;
+				}
+
 				if ($console_access) {
 					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
 				} else {
@@ -194,24 +219,14 @@ function alert_host($panel, $user_id): void {
 					}
 				}
 
-				if ($panel['alarm'] == 'grey' && $color == 'green') {
-					$panel['alarm'] = 'green';
-				}
-
-				if ($panel['alarm'] == 'green' && $color == 'yellow') {
-					$panel['alarm'] = 'yellow';
-				}
-
-				if ($panel['alarm'] == 'yellow' && $color == 'red') {
-					$panel['alarm'] = 'red';
-				}
+				$panel['alarm'] = alert_worse_color($panel['alarm'], $color);
 
 				$row .= '<span class="inpa_sq color_' . $color . '"></span>';
 
 				if ($console_access) {
-					$row .= '<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $line['id']) . '">' . html_escape(substr($line['description'],0,37)) . '</a></td>';
+					$row .= '<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $line['id']) . '">' . html_escape(mb_substr($line['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row .= html_escape(substr($line['description'],0,37)) . '</td>';
+					$row .= html_escape(mb_substr($line['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= '<td>' . $line['state'] . '</td></tr>';
@@ -219,16 +234,13 @@ function alert_host($panel, $user_id): void {
 				$panel['data'] .= $row;
 
 				$i++;
-
-				if ($i > $lines) {
-					$panel['data'] .= '</table>';
-					$panel['data'] .= '<br/>' . __('More records, use detail window', 'intropage');
-
-					break;
-				}
 			}
 
 			$panel['data'] .= '</table>';
+
+			if ($more) {
+				$panel['data'] .= '<br/>' . __('More records, use detail window', 'intropage');
+			}
 		} else {
 			$panel['data'] = __('Waiting for data', 'intropage');
 		}
@@ -305,7 +317,8 @@ function alert_host_detail(): array {
 			LIMIT " . $lines,
 			[$important_period]);
 
-		$result = alert_merge_rows($sql_host_reco, $sql_host_up, $sql_host_fall, $sql_host_down);
+		// Most severe first, so a full panel drops the least severe rows
+		$result = alert_merge_rows($sql_host_down, $sql_host_fall, $sql_host_reco, $sql_host_up);
 
 		if (cacti_sizeof($result)) {
 			$panel['detail'] = '<table class="cactiTable">' .
@@ -338,24 +351,14 @@ function alert_host_detail(): array {
 					}
 				}
 
-				if ($panel['alarm'] == 'grey' && $color == 'green') {
-					$panel['alarm'] = 'green';
-				}
-
-				if ($panel['alarm'] == 'green' && $color == 'yellow') {
-					$panel['alarm'] = 'yellow';
-				}
-
-				if ($panel['alarm'] == 'yellow' && $color == 'red') {
-					$panel['alarm'] = 'red';
-				}
+				$panel['alarm'] = alert_worse_color($panel['alarm'], $color);
 
 				$row .= '<span class="inpa_sq color_' . $color . '"></span>';
 
 				if ($console_access) {
-					$row .= '<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $line['id']) . '">' . html_escape(substr($line['description'],0,37)) . '</a></td>';
+					$row .= '<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $line['id']) . '">' . html_escape(mb_substr($line['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row .= html_escape(substr($line['description'],0,37)) . '</td>';
+					$row .= html_escape(mb_substr($line['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= '<td>' . $line['state'] . '</td></tr>';
@@ -363,13 +366,6 @@ function alert_host_detail(): array {
 				$panel['detail'] .= $row;
 
 				$i++;
-
-				if ($i > $lines) {
-					$panel['detail'] .= '</table>';
-					$panel['detail'] .= '<br/>' . __('More records, use detail window', 'intropage');
-
-					break;
-				}
 			}
 
 			$panel['detail'] .= '</table>';

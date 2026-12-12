@@ -133,6 +133,30 @@ function top5_availability_levels(): array {
 	return explode('/', read_config_option('intropage_alert_worst_availability'));
 }
 
+/**
+ * Reads the failed/all polling ratio alarm levels, stored as red/yellow.
+ * The former '0.5/more' choice had no yellow level and reads as its
+ * replacement '0.8/0.5'; an unset or malformed value reads as the
+ * default '0.4/0.2'.
+ *
+ * @return array{0: float, 1: float} [red, yellow] thresholds.
+ */
+function top5_pollratio_levels(): array {
+	$levels = (string) read_config_option('intropage_alert_worst_polling_ratio');
+
+	if ($levels === '0.5/more') {
+		$levels = '0.8/0.5';
+	}
+
+	$parts = explode('/', $levels);
+
+	if (count($parts) != 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
+		$parts = ['0.4', '0.2'];
+	}
+
+	return [(float) $parts[0], (float) $parts[1]];
+}
+
 // ------------------------------------ top5_worst_ping -----------------------------------------------------
 /**
  * Data-update function for the 'top5_ping' panel: lists the devices
@@ -193,9 +217,9 @@ function top5_ping($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'],0,37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'],0,37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . round($host['avg_time'], 2) . ' ms</td>';
@@ -276,9 +300,9 @@ function top5_availability($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . round($host['availability'],2) . " % <span class='inpa_sq color_" . $color . "'></span></td></tr>";
@@ -358,9 +382,9 @@ function top5_polltime($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . __('%s Secs', round($host['polling_time'], 2), 'intropage') . "<span class='inpa_sq color_" . $color . "'></span></td></tr>";
@@ -417,8 +441,7 @@ function top5_pollratio($panel, $user_id): void {
 			LIMIT " . $lines);
 
 		if (cacti_sizeof($sql_worst_host)) {
-			$color          = read_config_option('intropage_alert_worst_polling_ratio');
-			[$red, $yellow] = explode('/', $color);
+			[$red, $yellow] = top5_pollratio_levels();
 
 			$panel['data'] = '<table class="cactiTable">' .
 				'<tr class="tableHeader">' .
@@ -444,9 +467,9 @@ function top5_pollratio($panel, $user_id): void {
 				}
 
 				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(substr($host['description'], 0, 37)) . '</a></td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left"><a class="linkEditMain" href="' . html_escape($config['url_path'] . 'host.php?action=edit&id=' . $host['id']) . '">' . html_escape(mb_substr($host['description'], 0, 37)) . '</a></td>';
 				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(substr($host['description'], 0, 37)) . '</td>';
+					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '"><td class="left">' . html_escape(mb_substr($host['description'], 0, 37)) . '</td>';
 				}
 
 				$row .= "<td class='right'>" . number_format_i18n($host['failed_polls'], 0) . '</td>';
@@ -738,8 +761,7 @@ function top5_pollratio_detail(): array {
 	}
 
 	if (cacti_sizeof($sql_worst_host)) {
-		$color         = read_config_option('intropage_alert_worst_polling_ratio');
-		[$red,$yellow] = explode('/',$color);
+		[$red, $yellow] = top5_pollratio_levels();
 
 		$panel['detail'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .

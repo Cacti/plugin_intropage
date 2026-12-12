@@ -144,9 +144,9 @@ function poller_info($panel, $user_id): void {
 		ON pt.poller_id = p.id
 		WHERE p.disabled = ""
 		GROUP BY p.id
-		ORDER BY p.id
-		LIMIT ' . $lines);
+		ORDER BY p.id');
 
+	// Every poller counts towards the totals and the alarm, the first $lines are listed
 	$count    = $sql_pollers === false ? __('N/A', 'intropage') : count($sql_pollers);
 	$ok       = 0;
 	$running  = 0;
@@ -161,12 +161,16 @@ function poller_info($panel, $user_id): void {
 				'<th class="right">' . __('Total Time', 'intropage') . '</th>' .
 			'</tr>';
 
-		foreach ($sql_pollers as $poller) {
+		foreach ($sql_pollers as $index => $poller) {
 			$color  = 'green';
 			$status = '';
 
 			if ($poller['status'] == 0 || $poller['status'] == 1 || $poller['status'] == 2 || $poller['status'] == 5) {
 				$ok++;
+			}
+
+			if ($index >= $lines) {
+				continue;
 			}
 
 			if ($poller['status'] == 0) {
@@ -344,7 +348,7 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 				[$timespan, $xpoller['id'] . ':%']);
 
 			if ($pcount < 3) {
-				$avg = db_fetch_cell_prepared("SELECT (SUBSTRING_INDEX(value, ':', -1)) AS value
+				$avg = db_fetch_cell_prepared("SELECT AVG(SUBSTRING_INDEX(value, ':', -1)) AS value
 					FROM plugin_intropage_trends
 					WHERE cur_timestamp > date_sub(NOW(), INTERVAL 24 HOUR) AND
 					name = 'poller' AND
@@ -367,7 +371,7 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 
 				if ($pcount < 3) {
 					$avg_label[] = $row['date'];
-					$avg_data[]  = $avg;
+					$avg_data[]  = round((float) $avg, 2);
 				}
 			}
 
@@ -420,12 +424,12 @@ function poller_info_detail(): array {
 
 	$row = '<table class="cactiTable">' .
 		'<tr class="tableHeader">' .
-		'<td class="left">' . __('ID', 'intropage') . '</td>' .
-		'<td class="left">' . __('Name', 'intropage') . '</td>' .
-		'<td class="left">' . __('State', 'intropage') . '</td>' .
-		'<td class="right">' . __('Total Time', 'intropage') . '</td>' .
-		'<td class="right">' . __('Average Time', 'intropage') . '</td>' .
-		'<td class="right">' . __('Max Time', 'intropage') . '</td>' .
+		'<th class="left">' . __('ID', 'intropage') . '</th>' .
+		'<th class="left">' . __('Name', 'intropage') . '</th>' .
+		'<th class="left">' . __('State', 'intropage') . '</th>' .
+		'<th class="right">' . __('Total Time', 'intropage') . '</th>' .
+		'<th class="right">' . __('Average Time', 'intropage') . '</th>' .
+		'<th class="right">' . __('Max Time', 'intropage') . '</th>' .
 	'</tr>';
 
 	$pollers = db_fetch_assoc('SELECT p.*
@@ -434,8 +438,7 @@ function poller_info_detail(): array {
 		ON pt.poller_id = p.id
 		WHERE p.disabled = ""
 		GROUP BY p.id
-		ORDER BY p.id
-		LIMIT 20');
+		ORDER BY p.id');
 
 	$count    = $pollers === false ? __('N/A', 'intropage') : cacti_count($pollers);
 	$ok       = 0;
@@ -449,7 +452,7 @@ function poller_info_detail(): array {
 				$ok++;
 			}
 
-			$row .= '</tr>';
+			$row .= '<tr>';
 
 			$row .= '<td class="left">' . $poller['id'] . '</td>';
 			$row .= '<td class="left">' . html_escape($poller['name']) . '</td>';
@@ -482,9 +485,9 @@ function poller_info_detail(): array {
 		}
 	}
 
-	$panel['detail'] = '<span class="txt_huge">' . $ok . '</span> ' . __('(ok)', 'intropage') . ' / ' . '<span class="txt_huge">' . $count . '</span> ' . __('(all)', 'intropage') . '</span><br/><br/>';
+	$row .= '</table>';
 
-	$panel['detail'] = '<br/><br/>' . $row;
+	$panel['detail'] = '<span class="txt_huge">' . $ok . '</span> ' . __('(ok)', 'intropage') . ' / ' . '<span class="txt_huge">' . $count . '</span> ' . __('(all)', 'intropage') . '<br/><br/>' . $row;
 
 	if ($pollers === false || $count > $ok) {
 		$panel['alarm'] = 'red';

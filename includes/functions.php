@@ -1522,12 +1522,6 @@ function intropage_detail_panel(): void {
 
 	$panel_id = get_filter_request_var('panel_id');
 
-	if ($panel_id != 'analyze_db') {
-		$forced_update = filter_var(get_nfilter_request_var('force'), FILTER_VALIDATE_BOOLEAN);
-	} else {
-		$forced_update = false;
-	}
-
 	// Look the row up before get_panel(), which would create a row for an id that does not exist
 	$panel_name = db_fetch_cell_prepared('SELECT panel_id
 		FROM plugin_intropage_panel_data
@@ -3453,4 +3447,33 @@ function intropage_get_important_period(int $user_id): int {
 	}
 
 	return $period > 0 ? $period : 3600;
+}
+
+/**
+ * Checks whether a user holds the realm that a plugin page file belongs to,
+ * looked up for that user rather than from the session. The poller renders
+ * the panels of every user in one process, and core caches realm answers in
+ * the session without the user id, so api_plugin_user_realm_auth() there
+ * answers for whichever user was checked first. On cores that provide
+ * api_plugin_realm_is_disabled() a realm of a disabled plugin is refused, as
+ * api_plugin_user_realm_auth() does there.
+ *
+ * @param string $file    The plugin page, for example 'thold_graph.php'.
+ * @param int    $user_id The user to check.
+ *
+ * @return bool True when the user holds the page's realm.
+ *
+ * @global array $user_auth_realm_filenames Core's map of page => realm id.
+ */
+function intropage_user_realm_auth(string $file, int $user_id): bool {
+	global $user_auth_realm_filenames;
+
+	$realm_id = (int) ($user_auth_realm_filenames[basename($file)] ?? 0);
+
+	if ($realm_id <= 0 || $user_id <= 0
+		|| (function_exists('api_plugin_realm_is_disabled') && api_plugin_realm_is_disabled($realm_id))) {
+		return false;
+	}
+
+	return (bool) is_realm_allowed($realm_id, $user_id);
 }
