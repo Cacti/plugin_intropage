@@ -255,43 +255,51 @@ function mactrack_sites_detail(): array {
 		'detail' => '',
 	];
 
-	$panel['detail'] = '<table class="cactiTable">' .
-		'<tr class="tableHeader">' .
-		'<th class="left">' . __('Site', 'intropage') . '</td>' .
-		'<th class="right">' . __('Devices', 'intropage') . '</td>' .
-		'<th class="right">' . __('IPs', 'intropage') . '</td>' .
-		'<th class="right">' . __('Ports', 'intropage') . '</td>' .
-		'<th class="right">' . __('Ports up', 'intropage') . '</td>' .
-		'<th class="right">' . __('MACs', 'intropage') . '</td>' .
-		'<th class="right">' . __('Device Errors', 'intropage') . '</td>' .
-	'</tr>';
+	if (!api_plugin_is_enabled('mactrack')) {
+		$panel['alarm']  = 'grey';
+		$panel['detail'] = __('MacTrack Plugin not Installed/Running', 'intropage');
+	} elseif (!api_plugin_user_realm_auth('mactrack_view_sites.php') && !api_plugin_user_realm_auth('mactrack_devices.php')) {
+		$panel['alarm']  = 'grey';
+		$panel['detail'] = __('You don\'t have plugin permission', 'intropage');
+	} else {
+		$panel['detail'] = '<table class="cactiTable">' .
+			'<tr class="tableHeader">' .
+			'<th class="left">' . __('Site', 'intropage') . '</th>' .
+			'<th class="right">' . __('Devices', 'intropage') . '</th>' .
+			'<th class="right">' . __('IPs', 'intropage') . '</th>' .
+			'<th class="right">' . __('Ports', 'intropage') . '</th>' .
+			'<th class="right">' . __('Ports up', 'intropage') . '</th>' .
+			'<th class="right">' . __('MACs', 'intropage') . '</th>' .
+			'<th class="right">' . __('Device Errors', 'intropage') . '</th>' .
+		'</tr>';
 
-	$data = db_fetch_assoc('SELECT *
-		FROM mac_track_sites
-		ORDER BY total_devices DESC');
+		$data = db_fetch_assoc('SELECT *
+			FROM mac_track_sites
+			ORDER BY total_devices DESC');
 
-	if (cacti_sizeof($data)) {
-		foreach ($data as $site) {
-			$row = '<tr>' .
-				'<td class="left">' . html_escape($site['site_name']) . '</td>' .
-				'<td class="right">' . $site['total_devices'] . '</td>' .
-				'<td class="right">' . $site['total_ips'] . '</td>' .
-				'<td class="right">' . $site['total_user_ports'] . '</td>' .
-				'<td class="right">' . $site['total_oper_ports'] . '</td>' .
-				'<td class="right">' . $site['total_macs'] . '</td>' .
-				'<td class="right">' . $site['total_device_errors'] . '<span class="inpa_sq color_red"></span></td>' .
-			'</tr>';
+		if (cacti_sizeof($data)) {
+			foreach ($data as $site) {
+				$row = '<tr>' .
+					'<td class="left">' . html_escape($site['site_name']) . '</td>' .
+					'<td class="right">' . $site['total_devices'] . '</td>' .
+					'<td class="right">' . $site['total_ips'] . '</td>' .
+					'<td class="right">' . $site['total_user_ports'] . '</td>' .
+					'<td class="right">' . $site['total_oper_ports'] . '</td>' .
+					'<td class="right">' . $site['total_macs'] . '</td>' .
+					'<td class="right">' . $site['total_device_errors'] . '<span class="inpa_sq color_red"></span></td>' .
+				'</tr>';
 
-			if ($site['total_device_errors'] > 0) {
-				$panel['alarm'] = 'red';
+				if ($site['total_device_errors'] > 0) {
+					$panel['alarm'] = 'red';
+				}
+
+				$panel['detail'] .= $row;
 			}
 
-			$panel['detail'] .= $row;
+			$panel['detail'] .= '</table>';
+		} else {
+			$panel['detail'] = __('No mactrack sites found', 'intropage');
 		}
-
-		$panel['detail'] .= '</table>';
-	} else {
-		$panel['detail'] = __('No mactrack sites found', 'intropage');
 	}
 
 	return $panel;

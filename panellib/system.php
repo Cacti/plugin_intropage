@@ -304,7 +304,7 @@ function info($panel, $user_id): void {
 	if ($poller_options[read_config_option('poller_type')] == 'spine' && file_exists(read_config_option('path_spine')) && (function_exists('is_executable')) && (is_executable(read_config_option('path_spine')))) {
 		$spine_version = 'SPINE';
 
-		exec(read_config_option('path_spine') . ' --version', $out_array);
+		exec(cacti_escapeshellcmd(read_config_option('path_spine')) . ' --version', $out_array);
 
 		if (sizeof($out_array)) {
 			$spine_version = $out_array[0];
@@ -327,6 +327,8 @@ function info($panel, $user_id): void {
 	} else {
 		$xdata .= PHP_OS;
 	}
+
+	$xdata = html_escape($xdata);
 
 	$panel['data'] .= '<tr><td class="inpa_loglines" title="' . $xdata . '"><br/>' . __('Running on: ', 'intropage') . $xdata . '</td></tr>';
 
