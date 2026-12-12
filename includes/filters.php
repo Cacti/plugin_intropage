@@ -683,16 +683,64 @@ function intropage_render_cache_forget_user(int $user_id): void {
 }
 
 /**
+ * Runs a render callback as the given session user with core's per-user
+ * session caches removed, and puts the session back as it was afterwards,
+ * also when the callback throws. Anything the callback wrote to the session
+ * is discarded with it.
+ *
+ * Core releases intropage supports (see compat in INFO) cache realms, user
+ * settings, realm names, tree and simple permissions and the theme in the
+ * session without the user id they belong to, and answer from that cache
+ * before they look at $_SESSION['sess_user_id']. Switching only the session
+ * user would scope the render with whatever user the session last held. The
+ * keys are the ones core's auth_clear_session_caches() clears (not in every
+ * supported release, so listed here; it also clears global settings and the
+ * language), plus the permissions key.
+ *
+ * @param int      $user_id The user the callback runs as.
+ * @param callable $render  The render callback; called without arguments.
+ *
+ * @return mixed What the callback returned.
+ */
+function intropage_render_as_session_user(int $user_id, callable $render): mixed {
+	$saved = $_SESSION ?? [];
+
+	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'selected_theme', 'sess_user_language', 'sess_user_perms_key'] as $key) {
+		unset($_SESSION[$key]);
+	}
+
+	intropage_poller_impersonate($user_id);
+
+	try {
+		return $render();
+	} finally {
+		$_SESSION = $saved;
+	}
+}
+
+/**
+ * Runs a panel's update function for the poller. The poller renders the due
+ * panels of every user in one process, so each render runs as the panel data
+ * row's user without the session caches left behind by the row rendered before
+ * it (see intropage_render_as_session_user()).
+ *
+ * @param string $function The panel's update function.
+ * @param array  $panel    The panel to render, as returned by get_panel().
+ * @param int    $user_id  The user the panel data belongs to (0 for system panels).
+ *
+ * @return mixed What the update function returned.
+ */
+function intropage_poller_render(string $function, array $panel, int $user_id): mixed {
+	return intropage_render_as_session_user($user_id, fn () => $function($panel, $user_id));
+}
+
+/**
  * Runs a panel's update function. A user-level panel renders in the viewer's
  * own session. A system panel (panel data owned by user 0) renders as user 0,
  * the same as in the poller, because its result is shared by every viewer:
- * the whole session is saved, the viewer's per-user caches that core answers
- * from before it looks at the user id (those auth_clear_session_caches()
- * clears: realms, user and global settings, realm names, tree and simple
- * permissions, theme, language) and the permissions key are removed, the
- * session user becomes 0, and afterwards the saved session is put back as it
- * was, also when the update function throws. Anything the panel wrote to the
- * session is discarded with it.
+ * it runs through intropage_render_as_session_user(), so the viewer's cached
+ * realms, settings and permissions are not used and the viewer's session is
+ * put back as it was afterwards, also when the update function throws.
  *
  * Precondition: the caller has closed the session (session_write_close()).
  * While the session is still active a system panel is not rendered and false
@@ -719,21 +767,7 @@ function intropage_panel_render(string $function, array $panel, int $user_id, ..
 		return false;
 	}
 
-	$saved = $_SESSION ?? [];
-
-	// The keys core's auth_clear_session_caches() clears (not in every
-	// supported release, so listed here), plus the permissions key.
-	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'selected_theme', 'sess_user_language', 'sess_user_perms_key'] as $key) {
-		unset($_SESSION[$key]);
-	}
-
-	intropage_poller_impersonate(0);
-
-	try {
-		$function($panel, $user_id, ...$args);
-	} finally {
-		$_SESSION = $saved;
-	}
+	intropage_render_as_session_user(0, fn () => $function($panel, $user_id, ...$args));
 
 	return true;
 }

@@ -284,7 +284,8 @@ function intropage_gather_stats(): array {
 			$function_name = (string) $function;
 
 			if (function_exists($function)) {
-				$data = $function($qpanel, $upanel['user_id']);
+				// Render as the row's user without the previous row's session caches
+				$data = intropage_poller_render($function, $qpanel, $upanel['user_id']);
 
 				if (is_string($data)) {
 					cacti_log(sprintf('WARNING: Problem with data gathering, function %s, returned (string) %s', $function_name, $data), false, 'INTROPAGE');

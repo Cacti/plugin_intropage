@@ -2,8 +2,14 @@
 
 --- develop ---
 
+* security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
+* feature#518: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
+* security#521: List the Last Threshold Events through Thold's own permission query, limited to the devices the user may see, and only for users holding the View Thresholds realm
+* security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
+* security#521: Read the Threshold, failed poll and host error trends of the panel user only
+* issue#521: Sum host errors by host_id for the Extreme polling trend; the query used a column host_errors does not have
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
 * security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
