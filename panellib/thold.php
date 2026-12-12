@@ -627,75 +627,93 @@ function thold_collect(): void {
 	}
 
 	foreach ($users as $user) {
-		$t_brea = 0;
-		$t_trig = 0;
-		$t_disa = 0;
+		$user_id = (int) $user['id'];
 
-		$simple_perms = get_simple_device_perms($user['id']);
+		// Cacti 1.2.29 to 1.2.31 cache graph permissions in the session without
+		// the user id, so each user's counts run without the previous user's cache.
+		intropage_render_as_session_user($user_id, fn () => thold_collect_user($user_id));
+	}
+}
 
-		if (!$simple_perms) {
-			$allowed_devices = intropage_get_allowed_devices($user['id']);
-			$host_cond       = 'IN (' . $allowed_devices . ')';
+/**
+ * Records one user's Threshold trend snapshot (breached, triggered and
+ * disabled thresholds on the devices the user may see) into
+ * plugin_intropage_trends. Called from thold_collect() for each user, with
+ * the user as the session user (see intropage_render_as_session_user()).
+ *
+ * @param int $user_id The user the counts are recorded for.
+ *
+ * @return void
+ */
+function thold_collect_user(int $user_id): void {
+	$t_brea = 0;
+	$t_trig = 0;
+	$t_disa = 0;
+
+	$simple_perms = get_simple_device_perms($user_id);
+
+	if (!$simple_perms) {
+		$allowed_devices = intropage_get_allowed_devices($user_id);
+		$host_cond       = 'IN (' . $allowed_devices . ')';
+	} else {
+		$allowed_devices = false;
+		$q_host_cond     = '';
+	}
+
+	if (!$simple_perms) {
+		$q_host_cond = 'td.host_id ' . $host_cond;
+	}
+
+	if ($allowed_devices !== false || $simple_perms) {
+		$x         = '';
+		$sql_where = '';
+
+		if (db_column_exists('thold_data', 'thold_per_enabled')) {
+			$cond_ena  = "(td.thold_enabled = 'on' AND td.thold_per_enabled = 'on')";
+			$cond_disa = "(td.thold_per_enabled = '' OR td.thold_enabled = '')";
 		} else {
-			$allowed_devices = false;
-			$q_host_cond     = '';
+			$cond_ena  = "td.thold_enabled = 'on'";
+			$cond_disa = "td.thold_enabled = ''";
 		}
 
-		if (!$simple_perms) {
-			$q_host_cond = 'td.host_id ' . $host_cond;
-		}
+		$sql_where     = '( h.status = 3 AND ( ' . $cond_ena . ' AND (td.thold_alert != 0 OR td.bl_alert > 0)))';
+		$t_brea_result = get_allowed_thresholds($sql_where, 'null', 1, $t_brea, $user_id);
 
-		if ($allowed_devices !== false || $simple_perms) {
-			$x         = '';
-			$sql_where = '';
+		$sql_where = ' h.status = 3 AND ' . $cond_ena . ' AND ((td.thold_alert != 0 AND td.thold_fail_count >= td.thold_fail_trigger) 
+			OR (td.bl_alert > 0 AND td.bl_fail_count >= td.bl_fail_trigger))';
+		$t_trig_result = get_allowed_thresholds($sql_where, 'null', 1, $t_trig, $user_id);
 
-			if (db_column_exists('thold_data', 'thold_per_enabled')) {
-				$cond_ena  = "(td.thold_enabled = 'on' AND td.thold_per_enabled = 'on')";
-				$cond_disa = "(td.thold_per_enabled = '' OR td.thold_enabled = '')";
-			} else {
-				$cond_ena  = "td.thold_enabled = 'on'";
-				$cond_disa = "td.thold_enabled = ''";
-			}
+		$sql_where = ' h.status = 3 AND ' . $cond_disa;
+		$x         = get_allowed_thresholds($sql_where, 'null', 1, $t_disa, $user_id);
 
-			$sql_where     = '( h.status = 3 AND ( ' . $cond_ena . ' AND (td.thold_alert != 0 OR td.bl_alert > 0)))';
-			$t_brea_result = get_allowed_thresholds($sql_where, 'null', 1, $t_brea, $user['id']);
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_brea', ?, ?)",
+			[$t_brea, $user_id]);
 
-			$sql_where = ' h.status = 3 AND ' . $cond_ena . ' AND ((td.thold_alert != 0 AND td.thold_fail_count >= td.thold_fail_trigger) 
-				OR (td.bl_alert > 0 AND td.bl_fail_count >= td.bl_fail_trigger))';
-			$t_trig_result = get_allowed_thresholds($sql_where, 'null', 1, $t_trig, $user['id']);
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_disa', ?, ?)",
+			[$t_disa, $user_id]);
 
-			$sql_where = ' h.status = 3 AND ' . $cond_disa;
-			$x         = get_allowed_thresholds($sql_where, 'null', 1, $t_disa, $user['id']);
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_trig', ?, ?)",
+			[$t_trig, $user_id]);
+	} else {
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_brea', 0, ?)",
+			[$user_id]);
 
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_brea', ?, ?)",
-				[$t_brea, $user['id']]);
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_disa', 0, ?)",
+			[$user_id]);
 
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_disa', ?, ?)",
-				[$t_disa, $user['id']]);
-
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_trig', ?, ?)",
-				[$t_trig, $user['id']]);
-		} else {
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_brea', 0, ?)",
-				[$user['id']]);
-
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_disa', 0, ?)",
-				[$user['id']]);
-
-			db_execute_prepared("INSERT INTO plugin_intropage_trends
-				(name,value,user_id)
-				VALUES ('thold_trig', 0, ?)",
-				[$user['id']]);
-		}
+		db_execute_prepared("INSERT INTO plugin_intropage_trends
+			(name,value,user_id)
+			VALUES ('thold_trig', 0, ?)",
+			[$user_id]);
 	}
 }

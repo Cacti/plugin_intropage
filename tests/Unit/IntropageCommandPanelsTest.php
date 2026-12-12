@@ -272,6 +272,10 @@ describe('incidents', function () {
 		file_put_contents($base . '/plugins/thold/includes/functions.php', '<?php
 			if (!function_exists("get_allowed_thresholds")) {
 				function get_allowed_thresholds($sql_where = "", $order_by = "td.name", $sql_limit = "", &$total_rows = 0, $user_id = 0) {
+					if (isset($GLOBALS["__test_threshold_hook"])) {
+						return $GLOBALS["__test_threshold_hook"]($sql_where, $total_rows, $user_id);
+					}
+
 					$GLOBALS["__test_thresholds"][] = [$sql_where, $order_by, $sql_limit, $user_id];
 					$total_rows = strpos($sql_where, "fail_trigger") !== false ? 2 : 5;
 
