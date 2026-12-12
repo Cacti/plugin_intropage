@@ -114,7 +114,7 @@ function mactrack($panel, $user_id): void {
 	if (!api_plugin_is_enabled('mactrack')) {
 		$panel['alarm'] = 'grey';
 		$panel['data']  = __('MacTrack Plugin not Installed/Running', 'intropage');
-	} elseif (api_plugin_user_realm_auth('mactrack_view_sites.php') || api_plugin_user_realm_auth('mactrack_devices.php')) {
+	} elseif (intropage_user_realm_auth('mactrack_view_sites.php', (int) $user_id) || intropage_user_realm_auth('mactrack_devices.php', (int) $user_id)) {
 		// mactrack is running and you have permission
 		$m_all  = db_fetch_cell('SELECT COUNT(host_id) FROM mac_track_devices');
 		$m_up   = db_fetch_cell("SELECT COUNT(host_id) FROM mac_track_devices WHERE snmp_status='3'");
@@ -185,7 +185,7 @@ function mactrack_sites($panel, $user_id): void {
 	if (!api_plugin_is_enabled('mactrack')) {
 		$panel['alarm'] = 'grey';
 		$panel['data']  = __('MacTrack Plugin not Installed/Running', 'intropage');
-	} elseif (api_plugin_user_realm_auth('mactrack_view_sites.php') || api_plugin_user_realm_auth('mactrack_devices.php')) {
+	} elseif (intropage_user_realm_auth('mactrack_view_sites.php', (int) $user_id) || intropage_user_realm_auth('mactrack_devices.php', (int) $user_id)) {
 		$panel['data'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
 				'<td class="left">' . __('Site', 'intropage') . '</td>' .
