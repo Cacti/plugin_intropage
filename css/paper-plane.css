@@ -48,6 +48,18 @@
 	color: #bbf;
 }
 
+/* The core theme colours linkEditMain in odd/even rows dark green, which is
+   unreadable on the dark panel rows; keep the panel link colours. */
+.panel_data tr a.linkEditMain,
+.panel_data tr a.linkEditMain:visited {
+	color: #93CEFF;
+}
+
+/* Core recolours hovered links in odd/even rows with a more specific selector. */
+.panel_data tr a.linkEditMain:hover {
+	color: #ffffff !important;
+}
+
 #main_container, #panel_container {
 	padding: 3px;
 	color: lightgrey !important;

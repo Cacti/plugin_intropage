@@ -248,6 +248,7 @@ function intropage_e2e_drop_user(string $name): void {
 	}
 
 	foreach ([
+		'DELETE FROM plugin_intropage_dashboard_filter WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_data WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_dashboard WHERE user_id = ?',
@@ -284,6 +285,7 @@ function intropage_e2e_reset(string $user): void {
 	$id = intropage_e2e_user_id($user);
 
 	foreach ([
+		'DELETE FROM plugin_intropage_dashboard_filter WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_panel_data WHERE user_id = ?',
 		'DELETE FROM plugin_intropage_dashboard WHERE user_id = ?',
@@ -773,6 +775,7 @@ dataset('post only actions', [
 	'set the refresh'           => [['intropage_action' => 'refresh_300'], 'intropage_autorefresh'],
 	'sort by severity'          => [['intropage_action' => 'important_first'], 'intropage_display_important_first'],
 	'use wider panels'          => [['intropage_action' => 'displaywide_on'], 'intropage_display_wide'],
+	'use the dense layout'      => [['intropage_action' => 'layout_dense_1'], 'intropage_layout_1'],
 	'change the timespan'       => [['intropage_action_timespan' => 'timespan_7200'], 'intropage_timespan'],
 ]);
 
@@ -940,6 +943,89 @@ describe('dashboards', function () {
 
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard WHERE user_id = ?', [$user]))->toBe(2);
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_data WHERE user_id = ?', [$user]))->toBe(1);
+	});
+
+	it('draws a dashboard in its own layout and forgets the layout with the dashboard', function () {
+		$client = intropage_e2e_client('e2e_viewer');
+		$user   = intropage_e2e_user_id('e2e_viewer');
+
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard (user_id, dashboard_id, name, shared) VALUES (?, 2, ?, 0)', [$user, 'Second']);
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'layout_dense_2', 'header' => 'false']);
+
+		expect(intropage_e2e_cell('SELECT value FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe('dense')
+			->and($client->get('dashboard_id=2&header=false')['body'])->toContain(' layout_dense">')
+			->and($client->get('dashboard_id=1&header=false')['body'])->not->toContain(' layout_dense">');
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'removepage_2', 'header' => 'false']);
+
+		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe(0);
+	});
+
+	it('draws the standard layout at once when the dense layout is removed behind the session', function () {
+		$client = intropage_e2e_client('e2e_viewer');
+		$user   = intropage_e2e_user_id('e2e_viewer');
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'layout_dense_1', 'header' => 'false']);
+
+		expect($client->get('dashboard_id=1&header=false')['body'])->toContain(' layout_dense">');
+
+		$client->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'layout_standard_1', 'header' => 'false']);
+
+		expect($client->get('dashboard_id=1&header=false')['body'])->not->toContain(' layout_dense">');
+
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$user, 'intropage_layout_1', 'dense']);
+		expect($client->get('dashboard_id=1&header=false')['body'])->toContain(' layout_dense">');
+
+		intropage_e2e_exec('DELETE FROM settings_user WHERE user_id = ?', [$user]);
+		expect($client->get('dashboard_id=1&header=false')['body'])->not->toContain(' layout_dense">');
+	});
+
+	it('copies the layout of a shared dashboard', function () {
+		$owner = intropage_e2e_user_id('e2e_other');
+		$user  = intropage_e2e_user_id('e2e_viewer');
+
+		intropage_e2e_seed_panel('e2e_other', 'alert_host');
+		intropage_e2e_exec('UPDATE plugin_intropage_dashboard SET shared = 1 WHERE user_id = ?', [$owner]);
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$owner, 'intropage_layout_1', 'dense']);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => "useshared_1_$owner", 'header' => 'false']);
+
+		expect(intropage_e2e_cell('SELECT value FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe('dense');
+	});
+
+	it('copies the filters, the placements and the layout of a shared dashboard together', function () {
+		$owner = intropage_e2e_user_id('e2e_other');
+		$user  = intropage_e2e_user_id('e2e_viewer');
+		$row   = intropage_e2e_seed_panel('e2e_other', 'alert_host');
+
+		intropage_e2e_exec('UPDATE plugin_intropage_panel_dashboard SET priority = 77, height = ? WHERE panel_id = ?', ['double', $row]);
+		intropage_e2e_exec('UPDATE plugin_intropage_dashboard SET shared = 1 WHERE user_id = ?', [$owner]);
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$owner, 'intropage_layout_1', 'dense']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard_filter (user_id, dashboard_id, name, value) VALUES (?, 1, ?, ?)', [$owner, 'site', '2']);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => "useshared_1_$owner", 'header' => 'false']);
+
+		expect(intropage_e2e_cell('SELECT value FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe('dense')
+			->and(intropage_e2e_cell('SELECT value FROM plugin_intropage_dashboard_filter WHERE user_id = ? AND dashboard_id = 2 AND name = ?', [$user, 'site']))->toBe('2')
+			->and(intropage_e2e_cell('SELECT CONCAT(priority, "/", height) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe('77/double');
+	});
+
+	it('removes the placements, the filters and the layout with the dashboard', function () {
+		$user = intropage_e2e_user_id('e2e_viewer');
+		$row  = intropage_e2e_seed_panel('e2e_viewer', 'alert_host');
+
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard (user_id, dashboard_id, name, shared) VALUES (?, 2, ?, 0)', [$user, 'Second']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_panel_dashboard (panel_id, user_id, dashboard_id, priority, height) VALUES (?, ?, 2, 5, ?)', [$row, $user, 'double']);
+		intropage_e2e_exec('INSERT INTO settings_user (user_id, name, value) VALUES (?, ?, ?)', [$user, 'intropage_layout_2', 'dense']);
+		intropage_e2e_exec('INSERT INTO plugin_intropage_dashboard_filter (user_id, dashboard_id, name, value) VALUES (?, 2, ?, ?)', [$user, 'site', '2']);
+
+		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'removepage_2', 'header' => 'false']);
+
+		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard_filter WHERE user_id = ? AND dashboard_id = 2', [$user]))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM settings_user WHERE user_id = ? AND name = ?', [$user, 'intropage_layout_2']))->toBe(0)
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_dashboard WHERE user_id = ? AND dashboard_id = 1', [$user]))->toBe(1);
 	});
 
 	it('copies the order and height the panels have on the shared dashboard', function () {
