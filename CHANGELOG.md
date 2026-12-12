@@ -2,6 +2,8 @@
 
 --- develop ---
 
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * security#521: List the Last Threshold Events through Thold's own permission query, limited to the devices the user may see, and only for users holding the View Thresholds realm
 * security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
 * security#521: Read the Threshold, failed poll and host error trends of the panel user only
