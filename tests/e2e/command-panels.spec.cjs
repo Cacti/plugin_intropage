@@ -15,11 +15,17 @@ const { elementContrast, preparePalette } = require('./theme-helpers.cjs');
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
 
-const themes = ['cacti', 'carrot', 'dark', 'deepness', 'hollyberry', 'modern', 'paw', 'raspberry', 'sentinel', 'sunrise', 'paper-plane']
+// Emerald is new in Cacti core; until the checked-out Cacti ships it, check this plugin's emerald.css
+// on the Deepness core sheets, which define the same --dp-* variables.
+function coreTheme(theme) {
+	return theme === 'emerald' && !existsSync(resolve(core, 'include/themes/emerald/main.css')) ? 'deepness' : theme;
+}
+
+const themes = ['cacti', 'carrot', 'dark', 'deepness', 'emerald', 'hollyberry', 'modern', 'paw', 'raspberry', 'sentinel', 'sunrise', 'paper-plane']
 	.map(theme => ({ theme }))
 	.concat([{ theme: 'midwinter', palette: 'dark' }, { theme: 'midwinter', palette: 'light' }])
 	// 1.2.x and develop ship different theme sets
-	.filter(({ theme }) => existsSync(resolve(core, `include/themes/${theme}/main.css`)));
+	.filter(({ theme }) => existsSync(resolve(core, `include/themes/${coreTheme(theme)}/main.css`)));
 
 async function installCss(page, file) {
 	if (!existsSync(file)) return;
@@ -31,7 +37,7 @@ async function loadTheme(page, theme, palette) {
 	await page.setContent(readFileSync(resolve(root, 'tests/fixtures/Ui/command-panels.html'), 'utf8'));
 	await preparePalette(page, palette);
 	for (const file of [
-		resolve(core, `include/themes/${theme}/jquery-ui.css`), resolve(core, `include/themes/${theme}/main.css`),
+		resolve(core, `include/themes/${coreTheme(theme)}/jquery-ui.css`), resolve(core, `include/themes/${coreTheme(theme)}/main.css`),
 		resolve(core, 'include/css/cards.css'), resolve(core, 'include/css/card-widgets.css'),
 		resolve(root, 'css/cards.css'), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`),
 	]) {
@@ -149,4 +155,14 @@ test('sentinel takes the severity colours from its theme tokens', async ({ page 
 	await page.locator('#panel_container').evaluate(list => list.insertAdjacentHTML('beforeend',
 		'<li class="grid_item"><div class="panel_header color_grey">Missing panel</div></li>'));
 	await expect(page.locator('.panel_header')).toHaveCSS('height', '22px');
+});
+
+test('emerald panel titlebars keep the core Emerald titlebar height and white text on red', async ({ page }) => {
+	await loadTheme(page, 'emerald');
+
+	// the header intropage prints for a panel whose data row is missing
+	await page.locator('#panel_container').evaluate(list => list.insertAdjacentHTML('beforeend',
+		'<li class="grid_item"><div class="panel_header color_red">Missing panel</div></li>'));
+	await expect(page.locator('.panel_header')).toHaveCSS('height', '28px');
+	await expect(page.locator('.panel_header')).toHaveCSS('color', 'rgb(255, 255, 255)');
 });
