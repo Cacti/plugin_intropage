@@ -2,6 +2,8 @@
 
 --- develop ---
 
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * issue#522: Remove a panel only from the dashboard it was removed on; the panel was taken off every dashboard of the user, and its data row was deleted while other dashboards still placed it
 * issue#522: Save only the panel update intervals shown in the settings form; intervals of panels not on the form were reset to 0, so their trends were collected on every poller run
 * issue#522: Open the copied dashboard after Use shared dashboard; the redirect URL was HTML-escaped, which dropped the dashboard id

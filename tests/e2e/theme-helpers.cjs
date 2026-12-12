@@ -58,4 +58,46 @@ async function preparePalette(page, palette) {
 	}, palette);
 }
 
-module.exports = { elementContrast, preparePalette };
+/*
+ * Serves the plugin and the Cacti core to a fixture page under a fake host and
+ * records CSS coverage for the changed-line gate. root is the plugin
+ * directory and core the Cacti directory; plugin files are served under
+ * plugin/. Call once at the top level of a spec.
+ */
+function serveFixtures(test, host, root, core) {
+	const { resolve } = require('node:path');
+	const { writeFileSync } = require('node:fs');
+
+	test.beforeEach(async ({ page }) => {
+		await page.coverage.startCSSCoverage({ resetOnNavigation: false });
+		await page.route(`http://${host}/**`, route => {
+			const name = new URL(route.request().url()).pathname.slice(1);
+			if (name === 'blank') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' });
+			const base = name.startsWith('plugin/') ? root : core;
+			const path = resolve(base, name.startsWith('plugin/') ? name.slice(7) : name);
+			if (!path.startsWith(base + '/')) return route.abort();
+			return route.fulfill({ path });
+		});
+		await page.goto(`http://${host}/blank`);
+	});
+
+	test.afterEach(async ({ page }, info) => {
+		const coverage = { js: [], css: await page.coverage.stopCSSCoverage() };
+		writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify(coverage));
+	});
+}
+
+/*
+ * Adds a stylesheet served by serveFixtures(), skipping a file the Cacti
+ * release under test does not ship.
+ */
+async function addServedCss(page, host, root, core, file) {
+	const { existsSync } = require('node:fs');
+	const { relative } = require('node:path');
+
+	if (!existsSync(file)) return;
+	const path = file.startsWith(root + '/') ? 'plugin/' + relative(root, file) : relative(core, file);
+	await page.addStyleTag({ url: `http://${host}/` + path });
+}
+
+module.exports = { addServedCss, elementContrast, preparePalette, serveFixtures };
