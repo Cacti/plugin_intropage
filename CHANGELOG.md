@@ -2,6 +2,8 @@
 
 --- develop ---
 
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
 * issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
 * issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
