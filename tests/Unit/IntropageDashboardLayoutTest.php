@@ -182,9 +182,13 @@ describe('placing a panel', function () {
 				expect($params)->toBe([5, 12]);
 
 				return [
-					['panel_id' => '30', 'priority' => '88', 'height' => 'triple'],
-					['panel_id' => '31', 'priority' => null, 'height' => null],
+					['panel_id' => '30', 'priority' => '88', 'height' => 'triple', 'panel_name' => 'alert_host', 'owner_id' => '12'],
+					['panel_id' => '31', 'priority' => null, 'height' => null, 'panel_name' => 'alert_host', 'owner_id' => '12'],
 				];
+			}
+
+			if (strpos($sql, 'FROM plugin_intropage_user_auth') !== false) {
+				return json_encode(['alert_host' => 'on']);
 			}
 
 			return $kind === 'assoc' ? [] : '';
@@ -692,8 +696,10 @@ describe('changing the timespan', function () {
 	it('re-renders the user\'s own trend panels with the timespan and leaves system panels to the poller', function (string $variable) {
 		$GLOBALS['__test_timespan_renders'] = [];
 		$GLOBALS['__test_query']            = function ($kind, $sql, $params) {
-			if ($kind === 'assoc' && strpos($sql, 'SELECT DISTINCT ipd.panel_id') !== false) {
-				return [['panel_id' => 'user_trend'], ['panel_id' => 'system_trend']];
+			if ($kind === 'assoc' && strpos($sql, 'SELECT DISTINCT ipd.id, ipd.user_id') !== false) {
+				expect($params)->toBe([41, 41]);
+
+				return [['id' => 5, 'user_id' => 41], ['id' => 6, 'user_id' => 0]];
 			}
 
 			if ($kind === 'row' && strpos($sql, 'FROM plugin_intropage_panel_definition') !== false) {
@@ -702,7 +708,12 @@ describe('changing the timespan', function () {
 			}
 
 			if ($kind === 'row' && strpos($sql, 'FROM plugin_intropage_panel_data') !== false) {
-				return ['id' => 5, 'panel_id' => $params[0], 'user_id' => 41, 'ts' => time(), 'refresh_interval' => 300, 'trend_interval' => 300, 'height' => 'normal', 'alarm' => 'grey'];
+				$rows = [
+					5 => ['id' => 5, 'panel_id' => 'user_trend', 'user_id' => 41],
+					6 => ['id' => 6, 'panel_id' => 'system_trend', 'user_id' => 0],
+				];
+
+				return $rows[$params[0]] + ['ts' => time(), 'refresh_interval' => 300, 'trend_interval' => 300, 'height' => 'normal', 'alarm' => 'grey'];
 			}
 
 			return $kind === 'assoc' || $kind === 'row' ? [] : '';

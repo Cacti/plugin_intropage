@@ -374,9 +374,13 @@ function intropage_request_dashboard_id(): int {
 }
 
 /**
- * Copies the panels of a shared dashboard to a dashboard of another user:
- * each panel gets its own data row for the user, and its placement keeps the
- * order and height the panel has on the shared dashboard.
+ * Copies the panels of a shared dashboard to a dashboard of another user,
+ * keeping the order and height each panel has on the shared dashboard.
+ * Only panels the receiving user is permitted to see are copied. A system
+ * panel (data row of user 0) is shared by every user, so the new dashboard
+ * places that same row. A user panel gets its own data row for the receiving
+ * user; the owner's rendered result is not copied, and the row is due at once
+ * so the poller renders it for the receiving user.
  *
  * @param int|string $owner_id           The user sharing the dashboard.
  * @param int|string $owner_dashboard_id The shared dashboard.
@@ -386,23 +390,36 @@ function intropage_request_dashboard_id(): int {
  * @return void
  */
 function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_id, $dashboard_id): void {
-	$placements = db_fetch_assoc_prepared('SELECT panel_id, priority, height
-		FROM plugin_intropage_panel_dashboard
-		WHERE dashboard_id = ?
-		AND user_id = ?',
+	$placements = db_fetch_assoc_prepared('SELECT pda.panel_id, pda.priority, pda.height,
+		pd.panel_id AS panel_name, pd.user_id AS owner_id
+		FROM plugin_intropage_panel_dashboard AS pda
+		INNER JOIN plugin_intropage_panel_data AS pd
+		ON pd.id = pda.panel_id
+		WHERE pda.dashboard_id = ?
+		AND pda.user_id = ?',
 		[$owner_dashboard_id, $owner_id]);
 
 	foreach ($placements as $placement) {
+		if (!is_panel_allowed((string) $placement['panel_name'], (int) $user_id)) {
+			continue;
+		}
+
+		$priority = isset($placement['priority']) ? (int) $placement['priority'] : null;
+
+		if ((int) $placement['owner_id'] === 0) {
+			intropage_add_placement($placement['panel_id'], $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
+
+			continue;
+		}
+
 		$result = db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-			(panel_id, user_id, data, priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height)
-			SELECT panel_id, ?, data, priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height
+			(panel_id, user_id, data, last_update, priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height)
+			SELECT panel_id, ?, "", DATE_SUB(NOW(), INTERVAL refresh_interval SECOND), priority, refresh_interval, trend_interval, fav_graph_id, fav_graph_timespan, height
 			FROM plugin_intropage_panel_data
 			WHERE id = ?',
 			[$user_id, $placement['panel_id']]);
 
 		if ($result) {
-			$priority = isset($placement['priority']) ? (int) $placement['priority'] : null;
-
 			intropage_add_placement(db_fetch_insert_id(), $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
 		}
 	}
@@ -431,11 +448,12 @@ function intropage_register_new_panels(array $panels): int {
 
 /**
  * Creates the data row of a library panel for the session user, after checking
- * that the panel is defined and the user may see it.
+ * that the panel is defined and the user may see it. A system panel reuses
+ * its existing user 0 row instead of adding another one.
  *
  * @param string $panel_id The library panel id, such as 'top5_ping'.
  *
- * @return int The new plugin_intropage_panel_data id, or 0 when the panel is
+ * @return int The plugin_intropage_panel_data id, or 0 when the panel is
  *             unknown or not allowed.
  */
 function intropage_create_panel_data(string $panel_id): int {
@@ -446,6 +464,21 @@ function intropage_create_panel_data(string $panel_id): int {
 
 	if (!is_array($panel) || !cacti_sizeof($panel) || !is_panel_allowed($panel_id)) {
 		return 0;
+	}
+
+	// A system panel has one data row, user 0's, shared by every dashboard.
+	if ($panel['level'] == PANEL_SYSTEM) {
+		$system_id = (int) db_fetch_cell_prepared('SELECT id
+			FROM plugin_intropage_panel_data
+			WHERE panel_id = ?
+			AND user_id = 0
+			ORDER BY id
+			LIMIT 1',
+			[$panel_id]);
+
+		if ($system_id > 0) {
+			return $system_id;
+		}
 	}
 
 	$save = [];
@@ -1031,19 +1064,21 @@ function intropage_change_timespan($value): void {
 
 	intropage_render_cache_forget_user($user_id);
 
-	$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
+	$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.id, ipd.user_id
 		FROM plugin_intropage_panel_dashboard AS ipda
 		INNER JOIN plugin_intropage_panel_data AS ipd
 		ON ipda.panel_id = ipd.id
-		WHERE ipda.user_id = ?',
-		[$user_id]);
+		WHERE ipda.user_id = ?
+		AND ipd.user_id IN (0, ?)',
+		[$user_id, $user_id]);
 
 	foreach ($panels as $panel) {
-		$qpanel     = get_panel($panel['panel_id'], $user_id);
+		$owner_id   = (int) $panel['user_id'];
+		$qpanel     = get_panel($panel['id'], $owner_id);
 		$definition = $qpanel['definition'];
 
 		if (!empty($definition['trends_func']) && function_exists($definition['update_func'])) {
-			intropage_panel_render($definition['update_func'], $qpanel, $definition['level'] == 0 ? 0 : $user_id, $value);
+			intropage_panel_render($definition['update_func'], $qpanel, $owner_id, $value);
 		}
 	}
 }
@@ -1362,6 +1397,23 @@ function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $h
 }
 
 /**
+ * Resolves a panel data row for rendering: the user it renders as is the
+ * row's owner (user 0 for a system row), and the panel is looked up by the
+ * row id, so the row the dashboard asked for is the row rendered and stored.
+ * A user can hold several rows of one panel, so a lookup by panel id could
+ * return another of them.
+ *
+ * @param array $row A plugin_intropage_panel_data row, with 'id' and 'user_id'.
+ *
+ * @return array{0: int, 1: array} The owner user id and the get_panel() result.
+ */
+function intropage_panel_row_source(array $row): array {
+	$user_id = (int) ($row['user_id'] ?? 0);
+
+	return [$user_id, get_panel((int) $row['id'], $user_id)];
+}
+
+/**
  * AJAX endpoint that reloads and renders a single dashboard panel's
  * header and body markup: forces an update when the panel's stored
  * data contains a &lt;script&gt; tag or the client explicitly requested a
@@ -1423,9 +1475,10 @@ function intropage_reload_panel(): void {
 			$panels[$panel['panel_id']]['height_fixed'] = true;
 		} elseif (isset($spanel) && cacti_sizeof($spanel) > 0) {
 			$function = $spanel['update_func'];
-			$user_id  = ($spanel['level'] == PANEL_SYSTEM ? 0 : $_SESSION['sess_user_id']);
-
-			$qpanel = get_panel($panel['panel_id'], $user_id);
+			// This endpoint exits; the lookup is unit-tested via intropage_panel_row_source().
+			// @codeCoverageIgnoreStart
+			[$user_id, $qpanel] = intropage_panel_row_source($panel);
+			// @codeCoverageIgnoreEnd
 
 			if (function_exists($function)) {
 				// @codeCoverageIgnoreStart
@@ -1647,7 +1700,7 @@ function get_panel($panel_id, int $user_id = 0): array {
 			LIMIT 1',
 			[$panel_id, $user_id]);
 
-		if (is_array($panel)) {
+		if (is_array($panel) && isset($panel['panel_id'])) {
 			$panel_id = $panel['panel_id'];
 		}
 	} else {
@@ -1709,7 +1762,9 @@ function get_panel($panel_id, int $user_id = 0): array {
 		$panel['trend_interval']   = $definition['trefresh'];
 		$panel['height']           = $definition['height'];
 
-		$panel['id']   = sql_save($panel, 'plugin_intropage_panel_data');
+		// A row id that matches no row (deleted meanwhile, or not the user's)
+		// must not create a row named after the number; only a panel id does.
+		$panel['id']   = is_numeric($panel_id) ? 0 : sql_save($panel, 'plugin_intropage_panel_data');
 		$panel['name'] = $definition['name'] . __(' [Upd. in %s/%s]', intropage_readable_interval($next_update), intropage_readable_interval($definition['refresh']), 'intropage');
 	}
 
@@ -1831,6 +1886,21 @@ function intropage_poller_impersonate($user_id): int {
 }
 
 /**
+ * Returns how the poller looks up the panel of a due row: by its data row id,
+ * so the row that is due is the row rendered and stored, or by the panel id
+ * for a system panel that has no data row yet (get_panel() then creates it).
+ * Looking a row up by panel id would return the first row of that panel the
+ * user can read, which need not be the due row.
+ *
+ * @param array $upanel A row from intropage_poller_due_panels().
+ *
+ * @return int|string The data row id, or the panel id when there is no row.
+ */
+function intropage_poller_panel_ref(array $upanel) {
+	return (int) ($upanel['id'] ?? 0) > 0 ? (int) $upanel['id'] : (string) $upanel['panel_id'];
+}
+
+/**
  * Selects the panel data rows the poller has to refresh: those whose
  * refresh interval has passed and system panels that have no row yet. Rows
  * of users that no longer exist are left out, so the poller does not run
@@ -1933,9 +2003,9 @@ function get_panel_data($panel_id, int $user_id = 0): array {
 		MOD(TIME_FORMAT(SEC_TO_TIME(refresh_interval), '%H'), 24), 'h:',
 		TIME_FORMAT(SEC_TO_TIME(refresh_interval), '%im')) AS recheck
 		FROM plugin_intropage_panel_data
-		WHERE panel_id = ?
+		WHERE id = ?
 		AND user_id IN (0, ?)",
-		[$panel_id, $user_id]);
+		[$panel['id'], $user_id]);
 
 	if (!is_array($data)) {
 		$data = [];
