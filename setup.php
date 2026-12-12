@@ -660,7 +660,8 @@ function intropage_remove_panel(string $panel_id): bool {
 
 /**
  * User_remove hook: cleans up all of this plugin's per-user data
- * (panel data/dashboard associations, settings, auth) for a deleted
+ * (panel data, dashboards and their panels, the auto-refresh marker,
+ * settings, auth) for a deleted
  * user. Called by Cacti's user admin via the 'user_remove' hook.
  *
  * @param int $user_id The id of the user being removed.
@@ -672,6 +673,8 @@ function intropage_user_remove($user_id): void {
 
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_data WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?', [$user_id]);
+	db_execute_prepared('DELETE FROM plugin_intropage_dashboard WHERE user_id = ?', [$user_id]);
+	db_execute_prepared('DELETE FROM plugin_intropage_trends WHERE name = ?', ['ar_displayed_' . (int) $user_id]);
 	db_execute_prepared('DELETE FROM settings_user WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_user_auth WHERE user_id = ?', [$user_id]);
 

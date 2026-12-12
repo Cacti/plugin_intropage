@@ -1,5 +1,11 @@
 # Changelog
 
+--- develop ---
+
+* issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
+* issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
+* security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
+
 --- 5.0.1 ---
 
 * security#506: Escape the log lines shown in the Analyze Cacti Log Details view

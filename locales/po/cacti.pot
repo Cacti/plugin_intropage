@@ -297,6 +297,10 @@ msgid "Dashboard has been added"
 msgstr ""
 
 #: includes/functions.php
+msgid "You do not have permission to view this graph"
+msgstr ""
+
+#: includes/functions.php
 msgid "Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour"
 msgstr ""
 
@@ -418,6 +422,10 @@ msgstr ""
 
 #: includes/functions.php
 msgid "No Data Present.  This Panel does not allow for Forced Updates.  You will have to wait until the Cacti's Poller to perform the check."
+msgstr ""
+
+#: includes/functions.php
+msgid "Favorite Graph"
 msgstr ""
 
 #: includes/functions.php
@@ -2839,12 +2847,4 @@ msgstr ""
 
 #: setup.php
 msgid "Actions"
-msgstr ""
-
-#: includes/functions.php
-msgid "You do not have permission to view this graph"
-msgstr ""
-
-#: includes/functions.php
-msgid "Favorite Graph"
 msgstr ""
