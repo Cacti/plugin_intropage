@@ -1572,7 +1572,7 @@ function analyse_tree_host_graph_detail(): array {
 			$q_host_cond = 'AND id ' . $host_cond;
 		}
 
-		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, id, hostname, snmp_port
+		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, hostname, snmp_port
 			FROM host
 			WHERE disabled != 'on'
 			$q_host_cond
@@ -1595,13 +1595,18 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				$sql_hosts = db_fetch_assoc('SELECT id, description, hostname
+				// List only the devices the count above was taken over
+				$sql_hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
 					FROM host
-					WHERE hostname = ' . db_qstr($row['hostname']) . ' AND snmp_port=' . (int) $row['snmp_port']);
+					WHERE hostname = ?
+					AND snmp_port = ?
+					AND disabled != 'on'
+					$q_host_cond",
+					[$row['hostname'], (int) $row['snmp_port']]);
 
 				if (cacti_sizeof($sql_hosts)) {
 					foreach ($sql_hosts as $row2) {
-						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s %s (ID: %d)</a><br/>', html_escape($config['url_path']), $row['id'], html_escape($row2['description']), html_escape($row2['hostname']), $row2['id']);
+						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s %s (ID: %d)</a><br/>', html_escape($config['url_path']), $row2['id'], html_escape($row2['description']), html_escape($row2['hostname']), $row2['id']);
 					}
 				}
 			}
@@ -1829,7 +1834,7 @@ function analyse_tree_host_graph_detail(): array {
 			$q_host_cond = 'AND id ' . $host_cond;
 		}
 
-		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, id, description
+		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, description
 			FROM host
 			WHERE disabled != 'on'
 			$q_host_cond
@@ -1852,9 +1857,13 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				$sql_hosts = db_fetch_assoc('SELECT id, description, hostname
+				// List only the devices the count above was taken over
+				$sql_hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
 					FROM host
-					WHERE description = ' . db_qstr($row['description']));
+					WHERE description = ?
+					AND disabled != 'on'
+					$q_host_cond",
+					[$row['description']]);
 
 				if (cacti_sizeof($sql_hosts)) {
 					foreach ($sql_hosts as $row2) {

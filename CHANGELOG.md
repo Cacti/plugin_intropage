@@ -1,5 +1,15 @@
 # Changelog
 
+--- develop ---
+
+* security#521: List the Last Threshold Events through Thold's own permission query, limited to the devices the user may see, and only for users holding the View Thresholds realm
+* security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
+* security#521: Read the Threshold, failed poll and host error trends of the panel user only
+* issue#521: Sum host errors by host_id for the Extreme polling trend; the query used a column host_errors does not have
+* security#523: Check MacTrack and the MacTrack realms in the MacTrack Sites detail view, as the panel does
+* security#523: List only the enabled devices the user may see in the Analyze Tree, Graphs, Hosts duplicate hostname and description lists, and link each device to its own edit page
+* security#523: Escape the configured NTP and DNS servers in the NTP/DNS panel and the system name in the Info panel, and pass the Spine path through cacti_escapeshellcmd()
+
 --- 5.0.1 ---
 
 * security#506: Escape the log lines shown in the Analyze Cacti Log Details view
