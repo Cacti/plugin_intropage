@@ -1530,23 +1530,30 @@ function analyse_login_detail(): array {
 }
 
 /**
- * Render edit links for a list of devices in the analyze detail view.
+ * Render edit links for the enabled devices matching a duplicate-device test.
  *
- * @param array<int,array<string,mixed>>|false $hosts Rows with id, description and hostname
- * @param bool $with_hostname Append the hostname after the description
+ * Only the devices the duplicate count was taken over are listed, so the
+ * device permission condition of the count is applied again here.
+ *
+ * @param string $where         Fixed SQL condition on the host table, with ? placeholders
+ * @param array  $params        Values for the placeholders
+ * @param string $q_host_cond   Device permission condition of the caller, or an empty string
+ * @param bool   $with_hostname Append the hostname after the description
  *
  * @return string HTML links, escaped for output
  */
-function analyse_host_links($hosts, bool $with_hostname): string {
+function analyse_same_hosts(string $where, array $params, string $q_host_cond, bool $with_hostname): string {
 	global $config;
+
+	$hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
+		FROM host
+		WHERE $where
+		AND disabled != 'on'
+		$q_host_cond", $params);
 
 	$html = '';
 
-	if (!cacti_sizeof($hosts)) {
-		return $html;
-	}
-
-	foreach ($hosts as $host) {
+	foreach ((array) $hosts as $host) {
 		$html .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s%s (ID: %d)</a><br/>',
 			html_escape($config['url_path']), $host['id'], html_escape($host['description']),
 			$with_hostname ? ' ' . html_escape($host['hostname']) : '', $host['id']);
@@ -1555,16 +1562,6 @@ function analyse_host_links($hosts, bool $with_hostname): string {
 	return $html;
 }
 
-// ------------------------------------ analyse_tree_host_graph  -----------------------------------------------------
-/**
- * Detail-view renderer for the 'analyse_tree_host_graph' panel, showing
- * an expanded breakdown of detected tree/host/graph configuration
- * issues. Called via the panel definition's 'details_func' when the
- * user opens the panel's detail view.
- *
- * @return array The populated $panel array, including the rendered
- *               'detail' HTML.
- */
 function analyse_tree_host_graph_detail(): array {
 	global $config, $console_access;
 
@@ -1621,16 +1618,7 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				// List only the devices the count above was taken over
-				$sql_hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
-					FROM host
-					WHERE hostname = ?
-					AND snmp_port = ?
-					AND disabled != 'on'
-					$q_host_cond",
-					[$row['hostname'], (int) $row['snmp_port']]);
-
-				$panel['detail'] .= analyse_host_links($sql_hosts, true);
+				$panel['detail'] .= analyse_same_hosts('hostname = ? AND snmp_port = ?', [$row['hostname'], (int) $row['snmp_port']], $q_host_cond, true);
 			}
 		}
 	}
@@ -1879,15 +1867,7 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				// List only the devices the count above was taken over
-				$sql_hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
-					FROM host
-					WHERE description = ?
-					AND disabled != 'on'
-					$q_host_cond",
-					[$row['description']]);
-
-				$panel['detail'] .= analyse_host_links($sql_hosts, false);
+				$panel['detail'] .= analyse_same_hosts('description = ?', [$row['description']], $q_host_cond, false);
 			}
 		}
 	}
