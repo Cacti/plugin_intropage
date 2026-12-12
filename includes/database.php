@@ -379,13 +379,6 @@ function intropage_upgrade_database(): void {
 	// LIKE filter makes this a no-op on healthy installs.
 	db_execute("UPDATE plugin_hooks SET file = REPLACE(file, 'include/', 'includes/') WHERE name = 'intropage' AND file LIKE 'include/%'");
 
-	// Repair the "ntp_dns_dns" key an earlier upgrade from 4.0.2 wrote. Not tied
-	// to a version step, so installs already recorded at the current version are
-	// repaired too; the LIKE filter makes it a no-op on healthy installs.
-	db_execute("UPDATE plugin_intropage_user_auth
-		SET permissions = REPLACE(permissions, '\"ntp_dns_dns\":', '\"ntp_dns\":')
-		WHERE permissions LIKE '%ntp\\_dns\\_dns%'");
-
 	// Dashboard filters: MEDIUMTEXT panel data and the per-user filter table.
 	if (!db_table_exists('plugin_intropage_dashboard_filter')) {
 		intropage_upgrade_panel_filters();
@@ -587,6 +580,14 @@ function intropage_upgrade_database(): void {
 
 		api_plugin_register_hook('intropage', 'page_head', 'intropage_page_head', 'setup.php', true);
 	}
+
+	// Repair the "ntp_dns_dns" key an earlier upgrade from 4.0.2 wrote. Not tied
+	// to a version step, so installs already recorded at the current version are
+	// repaired too, and after the version steps, which add the permissions column
+	// on old installs; the LIKE filter makes it a no-op on healthy installs.
+	db_execute("UPDATE plugin_intropage_user_auth
+		SET permissions = REPLACE(permissions, '\"ntp_dns_dns\":', '\"ntp_dns\":')
+		WHERE permissions LIKE '%ntp\\_dns\\_dns%'");
 
 	// Runs after the version steps, which add the panel data height it copies.
 	// Self-guarded rather than tied to a version, so installs already recorded
