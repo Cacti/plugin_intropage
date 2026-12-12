@@ -1,5 +1,13 @@
 # Changelog
 
+--- develop ---
+
+* security#525: Quote the poller script path passed to the background poller command
+* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
+* security#525: Read the panel order only from a list of panel_<id> items
+* issue#525: Treat a stored panel permission set that cannot be decoded as granting nothing, instead of raising a PHP warning
+* issue#525: Leave an existing placement as it is when the same panel is placed on a dashboard again, instead of failing on the primary key
+
 --- 5.0.1 ---
 
 * security#506: Escape the log lines shown in the Analyze Cacti Log Details view
