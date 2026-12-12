@@ -60,6 +60,43 @@
 	grid-area: span 3/span 2;
 }
 
+/* A full-panel spans the whole row whatever the column count. */
+.panel_1_full {
+	grid-row: span 1;
+	grid-column: 1/-1;
+}
+
+.panel_2_full {
+	grid-row: span 2;
+	grid-column: 1/-1;
+}
+
+.panel_3_full {
+	grid-row: span 3;
+	grid-column: 1/-1;
+}
+
+.container_col_6 {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* Dense layout, chosen per dashboard: tighter gaps and a row unit, so the
+   panels of a row line up however much each one holds. A panel still grows
+   past the unit rather than clipping its content. */
+#panel_container.layout_dense {
+	gap: 8px;
+	grid-auto-rows: minmax(112px, auto);
+	font-variant-numeric: tabular-nums;
+}
+
+#panel_container.layout_dense > .grid_item {
+	margin: 0;
+}
+
+#panel_container.layout_dense .panel_data {
+	min-height: 0;
+}
+
 .grid_item {
 	padding: 0;
 	margin-right: 5px;

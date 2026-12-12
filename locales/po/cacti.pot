@@ -144,6 +144,14 @@ msgid "More panels on a line"
 msgstr ""
 
 #: display.php
+msgid "Standard layout for this dashboard"
+msgstr ""
+
+#: display.php
+msgid "Dense layout for this dashboard"
+msgstr ""
+
+#: display.php
 msgid "Cancel sharing"
 msgstr ""
 
