@@ -80,7 +80,7 @@ stored with empty values, PHP warns, and showing it fails.
 | refresh | Default update interval in seconds |
 | trefresh | Default interval of the trend function in seconds, or false |
 | force | true when the panel may be reloaded on demand from the dashboard |
-| width | 'quarter-panel', or another value (such as 'half-panel') for a panel of double width |
+| width | 'quarter-panel'; 'full-panel' for a panel that spans the whole row; or another value (such as 'half-panel') for a panel of double width |
 | height | 'normal', 'double' or 'triple', the starting height |
 | height_fixed | true when the user cannot change the height |
 | priority | Default priority of the panel in the sort order |

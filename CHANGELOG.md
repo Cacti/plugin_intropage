@@ -1,5 +1,9 @@
 # Changelog
 
+--- develop ---
+
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+
 --- 5.0.1 ---
 
 * security#506: Escape the log lines shown in the Analyze Cacti Log Details view

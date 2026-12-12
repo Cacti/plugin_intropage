@@ -389,6 +389,12 @@ function setPageRefresh() {
 // horizontally, so correct it here. The body-attached dropdown wrapper carries
 // 'select2-container--open' but has the control's 'select2' class removed, so
 // ':not(.select2)' avoids measuring the narrow on-screen control by mistake.
+// The overflow widens the page and focusing the search box then scrolls it, so
+// the right edge is measured in page coordinates against the scroll position
+// the page had when the menu opened, and the dropdown is corrected again
+// whenever select2 re-anchors it to the control.
+var intropage_dropdown_origin = 0;
+
 function intropage_reposition_dropdown() {
 	var $dropdown = $('.select2-container--open:not(.select2)');
 
@@ -396,7 +402,8 @@ function intropage_reposition_dropdown() {
 		return;
 	}
 
-	var overflow = $dropdown[0].getBoundingClientRect().right - document.documentElement.clientWidth;
+	var right = $dropdown[0].getBoundingClientRect().right + window.pageXOffset;
+	var overflow = right - (intropage_dropdown_origin + document.documentElement.clientWidth);
 
 	if (overflow > 0) {
 		var left = parseFloat($dropdown.css('left')) || 0;
@@ -423,7 +430,17 @@ function initPage() {
 	$(document).off('select2:open.intropage').on('select2:open.intropage',
 		'#intropage_addpanel, #intropage_action, #intropage_action_timespan',
 		function() {
+			intropage_dropdown_origin = window.pageXOffset;
 			setTimeout(intropage_reposition_dropdown, 0);
+
+			$(window).off('.intropageDropdown').on('scroll.intropageDropdown resize.intropageDropdown', function() {
+				setTimeout(intropage_reposition_dropdown, 0);
+			});
+		}
+	).off('select2:close.intropage').on('select2:close.intropage',
+		'#intropage_addpanel, #intropage_action, #intropage_action_timespan',
+		function() {
+			$(window).off('.intropageDropdown');
 		}
 	);
 
@@ -772,7 +789,7 @@ function testPoller() {
 // resizes immediately, before the server round-trip persists the new height.
 function intropage_resize_card(card, dir) {
 	var $card = $(card);
-	var parts = ($card.attr('class') || '').match(/panel_(\d)_(\d)/);
+	var parts = ($card.attr('class') || '').match(/panel_(\d)_(\d|full)\b/);
 
 	if (!parts) {
 		return null;
