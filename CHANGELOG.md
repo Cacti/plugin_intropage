@@ -4,7 +4,7 @@
 
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
-* feature: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
+* feature#518: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
 
 --- 5.0.1 ---
 
