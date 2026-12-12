@@ -263,6 +263,30 @@ describe('trend collectors device scope', function () {
 
 		expect(trend_sql('db_fetch_cell'))->not->toContain('SUM(failed_polls)');
 	});
+
+	it('limits the extrem_trend host error sum to the allowed hosts by host_id', function () {
+		$GLOBALS['__test_tables']          = ['host_errors' => true];
+		$GLOBALS['__test_simple_perms']    = false;
+		$GLOBALS['__test_allowed_devices'] = [['id' => 3], ['id' => 7], ['id' => 9]];
+
+		extrem_trend();
+
+		expect(trend_sql('db_fetch_cell'))->toContain("FROM host_errors\n\t\t\t\t\t\tWHERE host_id IN (3,7,9)");
+
+		unset($GLOBALS['__test_tables']);
+	});
+
+	it('skips the extrem_trend host error sum for a restricted user with no devices', function () {
+		$GLOBALS['__test_tables']          = ['host_errors' => true];
+		$GLOBALS['__test_simple_perms']    = false;
+		$GLOBALS['__test_allowed_devices'] = [];
+
+		extrem_trend();
+
+		expect(trend_sql('db_fetch_cell'))->not->toContain('host_errors');
+
+		unset($GLOBALS['__test_tables']);
+	});
 });
 
 /*

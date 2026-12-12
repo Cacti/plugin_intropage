@@ -291,7 +291,7 @@ if (!function_exists('cacti_count')) {
 	}
 }
 if (!function_exists('is_realm_allowed')) {
-	function is_realm_allowed($r) {
+	function is_realm_allowed($r, $check_user = false) {
 		return true;
 	}
 }
