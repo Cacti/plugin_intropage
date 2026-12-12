@@ -281,12 +281,47 @@ function intropage_action_add_panel_card(): string {
  * @return void
  */
 function intropage_add_placement($panel_id, $user_id, $dashboard_id, ?int $priority = null, ?string $height = null): void {
+	// Placing a panel that is already on the dashboard leaves that placement as it is.
 	db_execute_prepared('INSERT INTO plugin_intropage_panel_dashboard
 		(panel_id, user_id, dashboard_id, priority, height)
 		SELECT ?, ?, ?, COALESCE(?, priority), COALESCE(?, height)
 		FROM plugin_intropage_panel_data
-		WHERE id = ?',
+		WHERE id = ?
+		ON DUPLICATE KEY UPDATE plugin_intropage_panel_dashboard.panel_id = plugin_intropage_panel_dashboard.panel_id',
 		[$panel_id, $user_id, $dashboard_id, $priority, $height, $panel_id]);
+}
+
+/**
+ * Reads the panel order posted by the dashboard: items of the form
+ * "panel_<id>", first to last. Reading stops at the first item that is not
+ * of that form, so a malformed request reorders nothing past it.
+ *
+ * @param mixed $xdata The posted xdata value.
+ *
+ * @return array The panel data row ids, in display order.
+ */
+function intropage_order_panel_ids($xdata): array {
+	$ids = [];
+
+	if (!is_array($xdata)) {
+		return $ids;
+	}
+
+	foreach ($xdata as $item) {
+		if (!is_string($item) || strpos($item, '_') === false) {
+			break;
+		}
+
+		[, $id] = explode('_', $item, 2);
+
+		if (!filter_var($id, FILTER_VALIDATE_INT)) {
+			break;
+		}
+
+		$ids[] = (int) $id;
+	}
+
+	return $ids;
 }
 
 /**
@@ -817,36 +852,27 @@ function intropage_actions(): void {
 
 			break;
 		case 'order':
+			// Ends in exit(); the parsing is unit-tested via intropage_order_panel_ids().
+			// @codeCoverageIgnoreStart
 			if (isset_request_var('xdata')) {
-				$error    = false;
-				$order    = [];
 				$priority = 90; // >90 are fav. graphs
 
-				foreach (get_nfilter_request_var('xdata') as $data) {
-					[$a, $b] = explode('_', $data);
+				foreach (intropage_order_panel_ids(get_nfilter_request_var('xdata')) as $b) {
+					// Only this dashboard's placement: panel_data.priority stays
+					// the default order for new placements.
+					db_execute_prepared('UPDATE plugin_intropage_panel_dashboard
+					SET priority = ?
+					WHERE user_id = ?
+					AND panel_id = ?
+					AND dashboard_id = ?',
+						[$priority, $_SESSION['sess_user_id'], $b, get_filter_request_var('dashboard_id')]);
 
-					if (filter_var($b, FILTER_VALIDATE_INT)) {
-						array_push($order, $b);
-					} else {
-						$error = true;
-					}
-
-					if (!$error) {
-						// Only this dashboard's placement: panel_data.priority stays
-						// the default order for new placements.
-						db_execute_prepared('UPDATE plugin_intropage_panel_dashboard
-						SET priority = ?
-						WHERE user_id = ?
-						AND panel_id = ?
-						AND dashboard_id = ?',
-							[$priority, $_SESSION['sess_user_id'], $b, get_filter_request_var('dashboard_id')]);
-
-						$priority--;
-					}
+					$priority--;
 				}
 			}
 
 			exit;
+			// @codeCoverageIgnoreEnd
 		case 'refresh':
 			if (is_int($value)) {
 				set_user_setting('intropage_autorefresh', $value);
@@ -879,11 +905,12 @@ function intropage_actions(): void {
 			break;
 		case 'loginopt':
 			if ($value == 'graph') {
-				db_fetch_cell_prepared('UPDATE user_auth SET login_opts = 3 WHERE id = ?', [$_SESSION['sess_user_id']]);
-			} elseif ($value == 'console') {
-				db_fetch_cell_prepared('UPDATE user_auth SET login_opts = 2 WHERE id = ?', [$_SESSION['sess_user_id']]);
+				db_execute_prepared('UPDATE user_auth SET login_opts = 3 WHERE id = ?', [$_SESSION['sess_user_id']]);
+			} elseif ($value == 'console' && api_plugin_user_realm_auth('index.php')) {
+				// The console start page needs the console realm.
+				db_execute_prepared('UPDATE user_auth SET login_opts = 2 WHERE id = ?', [$_SESSION['sess_user_id']]);
 			} elseif ($value == 'tab') {
-				db_fetch_cell_prepared('UPDATE user_auth SET login_opts = 4 WHERE id = ?', [$_SESSION['sess_user_id']]);
+				db_execute_prepared('UPDATE user_auth SET login_opts = 4 WHERE id = ?', [$_SESSION['sess_user_id']]);
 			}
 
 			break;
@@ -1128,7 +1155,8 @@ function is_panel_allowed(string $panel_id, int $user_id = 0): bool {
 				if ($g_perm) {
 					$g_perm = json_decode($g_perm, true);
 
-					foreach ($g_perm as $pid => $data) {
+					// A malformed permission set grants nothing.
+					foreach (is_array($g_perm) ? $g_perm : [] as $pid => $data) {
 						if ($data == 'on') {
 							$permissions[$user_id][$pid] = 'on';
 						}
@@ -1145,7 +1173,8 @@ function is_panel_allowed(string $panel_id, int $user_id = 0): bool {
 		if ($u_perm) {
 			$u_perm = json_decode($u_perm, true);
 
-			foreach ($u_perm as $pid => $data) {
+			// A malformed permission set grants nothing.
+			foreach (is_array($u_perm) ? $u_perm : [] as $pid => $data) {
 				if ($data == 'on') {
 					$permissions[$user_id][$pid] = 'on';
 				}
@@ -1200,7 +1229,8 @@ function get_allowed_panels(int $user_id = 0) {
 			if ($g_perm) {
 				$g_perm = json_decode($g_perm, true);
 
-				foreach ($g_perm as $panel_id => $data) {
+				// A malformed permission set grants nothing.
+				foreach (is_array($g_perm) ? $g_perm : [] as $panel_id => $data) {
 					if ($data == 'on') {
 						$permissions[$panel_id] = 'on';
 					}
@@ -1217,7 +1247,8 @@ function get_allowed_panels(int $user_id = 0) {
 	if ($u_perm) {
 		$u_perm = json_decode($u_perm, true);
 
-		foreach ($u_perm as $panel_id => $data) {
+		// A malformed permission set grants nothing.
+		foreach (is_array($u_perm) ? $u_perm : [] as $panel_id => $data) {
 			if ($data == 'on') {
 				$permissions[$panel_id] = 'on';
 			}
