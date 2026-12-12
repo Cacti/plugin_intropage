@@ -9,6 +9,11 @@
 * security#523: Check MacTrack and the MacTrack realms in the MacTrack Sites detail view, as the panel does
 * security#523: List only the enabled devices the user may see in the Analyze Tree, Graphs, Hosts duplicate hostname and description lists, and link each device to its own edit page
 * security#523: Escape the configured NTP and DNS servers in the NTP/DNS panel and the system name in the Info panel, and pass the Spine path through cacti_escapeshellcmd()
+* issue#524: Colour the Host Alerts panel by its most severe row and list down, falling, recovering and up hosts in that order
+* issue#524: Cut device names by character in the Host Alerts and Top5 panels so multibyte names are no longer shown empty
+* issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
+* issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
+* issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
 
 --- 5.0.1 ---
 
