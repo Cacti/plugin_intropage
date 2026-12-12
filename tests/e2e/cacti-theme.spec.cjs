@@ -7,7 +7,13 @@ const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
 const { elementContrast, preparePalette } = require('./theme-helpers.cjs');
 
-const themes = ['cacti', 'carrot', 'dark', 'deepness', 'hollyberry', 'modern', 'paw', 'raspberry', 'sentinel', 'sunrise', 'paper-plane']
+// Emerald is new in Cacti core; until the checked-out Cacti ships it, check this plugin's emerald.css
+// on the Deepness core sheets, which define the same --dp-* variables.
+function coreTheme(theme) {
+	return theme === 'emerald' && !existsSync(resolve(core, 'include/themes/emerald/main.css')) ? 'deepness' : theme;
+}
+
+const themes = ['cacti', 'carrot', 'dark', 'deepness', 'emerald', 'hollyberry', 'modern', 'paw', 'raspberry', 'sentinel', 'sunrise', 'paper-plane']
 	// Sentinel is only checked against a Cacti that ships it
 	.filter(theme => theme !== 'sentinel' || existsSync(resolve(core, 'include/themes/sentinel/main.css')))
 	.map(theme => ({ theme }));
@@ -24,7 +30,7 @@ for (const { theme, palette } of themes) {
 		await page.setContent(readFileSync(resolve(root, 'tests/fixtures/Ui/cacti-theme.html'), 'utf8').replaceAll('Cacti theme', `${theme[0].toUpperCase() + theme.slice(1)} theme`));
 		await preparePalette(page, palette);
 		if (['sunrise', 'paper-plane'].includes(theme)) await page.locator('h1').evaluate(element => element.style.color = 'lightgrey');
-		for (const file of [resolve(core, `include/themes/${theme}/jquery-ui.css`), resolve(core, `include/themes/${theme}/main.css`), resolve(core, 'include/fa/css/all.css'), resolve(root, 'css/cards.css'), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
+		for (const file of [resolve(core, `include/themes/${coreTheme(theme)}/jquery-ui.css`), resolve(core, `include/themes/${coreTheme(theme)}/main.css`), resolve(core, 'include/fa/css/all.css'), resolve(root, 'css/cards.css'), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
 			await installCss(page, file);
 		}
 		if (palette) await expect(page.locator('body')).toHaveCSS('opacity', '1');
@@ -157,7 +163,7 @@ for (const { theme, palette } of themes) {
 				`<span id="pill-enabled" class="intropage_status_pill enabled">Enabled</span><span id="pill-disabled" class="intropage_status_pill disabled">Disabled</span>` +
 				'</td></tr></table>' : ''));
 			await preparePalette(page, palette);
-			for (const file of [resolve(core, `include/themes/${theme}/main.css`), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
+			for (const file of [resolve(core, `include/themes/${coreTheme(theme)}/main.css`), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
 				await installCss(page, file);
 			}
 			const indicators = [];

@@ -660,6 +660,85 @@ function intropage_purge_render_cache(int $limit): void {
 }
 
 /**
+ * Drops the cached transient renders of a user's own panels, for example
+ * after the user picked another timespan, so the next load renders them
+ * anew. System panels render as user 0 and do not depend on the viewer's
+ * settings, so their shared renders stay.
+ *
+ * @param int $user_id The user whose panel renders are dropped.
+ *
+ * @return void
+ */
+function intropage_render_cache_forget_user(int $user_id): void {
+	if ($user_id <= 0 || !db_table_exists('plugin_intropage_panel_render_cache')) {
+		return;
+	}
+
+	db_execute_prepared('DELETE rc
+		FROM plugin_intropage_panel_render_cache AS rc
+		INNER JOIN plugin_intropage_panel_data AS pd
+		ON pd.id = rc.panel_data_id
+		WHERE pd.user_id = ?',
+		[$user_id]);
+}
+
+/**
+ * Runs a panel's update function. A user-level panel renders in the viewer's
+ * own session. A system panel (panel data owned by user 0) renders as user 0,
+ * the same as in the poller, because its result is shared by every viewer:
+ * the whole session is saved, the viewer's per-user caches that core answers
+ * from before it looks at the user id (those auth_clear_session_caches()
+ * clears: realms, user and global settings, realm names, tree and simple
+ * permissions, theme, language) and the permissions key are removed, the
+ * session user becomes 0, and afterwards the saved session is put back as it
+ * was, also when the update function throws. Anything the panel wrote to the
+ * session is discarded with it.
+ *
+ * Precondition: the caller has closed the session (session_write_close()).
+ * While the session is still active a system panel is not rendered and false
+ * is returned, because an exit inside the panel would skip the restore and
+ * store user 0 in the viewer's session; such a panel keeps its stored result,
+ * which the poller renders as user 0.
+ *
+ * @param string $function The panel's update function.
+ * @param array  $panel    The panel to render.
+ * @param int    $user_id  The user the panel data belongs to (0 for system panels).
+ * @param mixed  ...$args  Extra arguments for the update function, such as the
+ *                         timespan the timespan selector passes.
+ *
+ * @return bool True when the update function ran.
+ */
+function intropage_panel_render(string $function, array $panel, int $user_id, ...$args): bool {
+	if ($user_id !== 0) {
+		$function($panel, $user_id, ...$args);
+
+		return true;
+	}
+
+	if (session_status() === PHP_SESSION_ACTIVE) {
+		return false;
+	}
+
+	$saved = $_SESSION ?? [];
+
+	// The keys core's auth_clear_session_caches() clears (not in every
+	// supported release, so listed here), plus the permissions key.
+	foreach (['sess_user_realms', 'sess_user_config_array', 'sess_config_array', 'sess_auth_names', 'sess_tree_perms', 'sess_simple_perms', 'sess_simple_template_perms', 'selected_theme', 'sess_user_language', 'sess_user_perms_key'] as $key) {
+		unset($_SESSION[$key]);
+	}
+
+	intropage_poller_impersonate(0);
+
+	try {
+		$function($panel, $user_id, ...$args);
+	} finally {
+		$_SESSION = $saved;
+	}
+
+	return true;
+}
+
+/**
  * Runs a panel's update function on behalf of a dashboard view and returns
  * the data to display. The panel receives the dashboard's filter values in
  * $panel['vars']. The stored result is rendered unfiltered at the panel data
@@ -668,7 +747,10 @@ function intropage_purge_render_cache(int $limit): void {
  * transiently at that height and the buffered result is returned (with a
  * 'filtered' description when filtered) while the stored row stays
  * untouched; otherwise the panel is updated and stored as before when forced
- * or due.
+ * or due. A stored chart (markup holding a script) is refreshed on every
+ * load; a transient render, charts included, is reused from the render cache
+ * until the panel's refresh interval has passed. System panels render as
+ * user 0 (see intropage_panel_render()).
  *
  * @param string $function      The panel's update function.
  * @param array  $panel         The panel, as returned by get_panel().
@@ -690,8 +772,11 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 	$resized = $height !== '' && $height !== ($panel['height'] ?? 'normal');
 
 	if (!$state['active'] && !$resized) {
-		if ($forced_update || time() > ($panel['last'] + $panel['refresh'])) {
-			$function($panel, $user_id);
+		// Chart markup is always refreshed, as the stored chart may be stale.
+		$chart = str_contains((string) ($panel['panel']['data'] ?? ''), '<script');
+
+		if ($forced_update || $chart || time() > ($panel['last'] + $panel['refresh'])) {
+			intropage_panel_render($function, $panel, $user_id);
 		}
 
 		return get_panel_data($panel['panel_id'], $user_id);
@@ -707,7 +792,7 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 	$result = $forced_update ? null : intropage_render_cache_get($key, (int) $panel['refresh']);
 
 	if ($result === null) {
-		$function($panel, $user_id);
+		intropage_panel_render($function, $panel, $user_id);
 
 		$result = intropage_transient_take((int) $panel['id']);
 
