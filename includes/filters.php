@@ -813,7 +813,7 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 			intropage_panel_render($function, $panel, $user_id);
 		}
 
-		return get_panel_data($panel['panel_id'], $user_id);
+		return get_panel_data((int) $panel['id'], $user_id);
 	}
 
 	if ($resized) {
@@ -835,7 +835,7 @@ function intropage_panel_view_data(string $function, array $panel, int $user_id,
 		}
 	}
 
-	$data = get_panel_data($panel['panel_id'], $user_id);
+	$data = get_panel_data((int) $panel['id'], $user_id);
 
 	if ($result === null) {
 		if (!$state['active']) {
