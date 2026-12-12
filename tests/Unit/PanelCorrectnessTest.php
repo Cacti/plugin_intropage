@@ -247,10 +247,14 @@ describe('Busiest averages', function () {
 		'detail' => ['busiest_traffic_detail', true],
 	]);
 
-	it('averages in plus out over the data sources it reads', function () {
-		$GLOBALS['__test_query'] = correctness_query(false, ["rrd_name = 'traffic_out'" => [['ldid' => 1, 'xvalue' => '30'], ['ldid' => 2, 'xvalue' => null]]]);
+	it('averages in plus out over the data sources that have both', function () {
+		$GLOBALS['__test_query'] = correctness_query(false, ["rrd_name = 'traffic_out'" => [['ldid' => 1, 'xvalue' => '30'], ['ldid' => 2, 'xvalue' => null], ['ldid' => 3, 'xvalue' => '10']]]);
 
-		expect(busiest_traffic_average(9, ''))->toBe(15.0);
+		expect(busiest_traffic_average(9, ''))->toBe(20.0);
+
+		$GLOBALS['__test_query'] = correctness_query(false, ["rrd_name = 'traffic_out'" => [['ldid' => 2, 'xvalue' => null]]]);
+
+		expect(busiest_traffic_average(9, ''))->toBe(0.0);
 
 		$GLOBALS['__test_query'] = correctness_query(false, []);
 

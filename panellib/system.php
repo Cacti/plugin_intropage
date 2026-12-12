@@ -1123,7 +1123,10 @@ function extrem_detail(): array {
 
 	$panel['detail'] .= '</tr>';
 
-	for ($k = 0; $k < $i; $k++) {
+	// Each column may have a different number of rows; $i only counts the last one
+	$row_count = cacti_sizeof($trows);
+
+	for ($k = 0; $k < $row_count; $k++) {
 		$panel['detail'] .= '<tr>';
 
 		for ($l = 0; $l <= $j; $l++) {

@@ -332,7 +332,7 @@ $intropage_settings = [
 		'array'         => [
 			'0.2/0.1'  => __('0.1 / 0.2 Yellow / Red', 'intropage'),
 			'0.4/0.2'  => __('0.2 / 0.4 Yellow / Red', 'intropage'),
-			'0.5/more' => __('0.5 / 0.5++ Yellow / Red', 'intropage')
+			'0.8/0.5'  => __('0.5 / 0.8 Yellow / Red', 'intropage')
 		],
 	],
 	'intropage_alert_worst_ping' => [

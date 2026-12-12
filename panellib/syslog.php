@@ -185,11 +185,13 @@ function plugin_syslog_trend(): void {
 		// Grab row counts from the information schema, it's faster
 		$i_rows = syslog_db_fetch_cell("SELECT TABLE_ROWS
 			FROM information_schema.TABLES
-			WHERE TABLE_NAME = 'syslog_incoming'");
+			WHERE TABLE_SCHEMA = DATABASE()
+			AND TABLE_NAME = 'syslog_incoming'");
 
 		$total_rows = syslog_db_fetch_cell("SELECT TABLE_ROWS
 			FROM information_schema.TABLES
-			WHERE TABLE_NAME = 'syslog'");
+			WHERE TABLE_SCHEMA = DATABASE()
+			AND TABLE_NAME = 'syslog'");
 
 		$alert_rows = syslog_db_fetch_cell_prepared('SELECT IFNULL(SUM(count),0)
 			FROM syslog_logs WHERE
