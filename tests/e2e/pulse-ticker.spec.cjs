@@ -39,7 +39,7 @@ for (const { theme, palette } of themes) {
 		if (palette) await expect(page.locator('body')).toHaveCSS('opacity', '1');
 
 		const ticks = page.locator('.pulseTick');
-		await expect(ticks).toHaveCount(5);
+		await expect(ticks).toHaveCount(6);
 
 		// Names, values and changes stay readable on every tinted item.
 		for (const text of await page.locator('.pulseTickName, .pulseTickDs, .pulseTickValue, .pulseTickDelta, .pulseEmpty').all()) {
@@ -55,6 +55,18 @@ for (const { theme, palette } of themes) {
 		await expect(up.locator('.pulseTickDelta')).toContainText('▲');
 		await expect(down.locator('.pulseTickDelta')).toContainText('▼');
 		await expect(page.locator('.pulseTicker')).toHaveCSS('font-variant-numeric', 'tabular-nums');
+
+		// A pin marked lower is better that fell is good news: green like a rise, with the real
+		// arrow. The same fall of an unmarked pin is bad news and tinted like the other falls.
+		const good = page.locator('.pulseTick--good').filter({ hasText: 'Polling Time' });
+		await expect(good).toHaveCount(1);
+		await expect(good).toHaveClass(/pulseTick--down/);
+		await expect(good.locator('.pulseTickDelta')).toContainText('▼');
+		expect(await good.evaluate(e => getComputedStyle(e).backgroundColor))
+			.toBe(await up.evaluate(e => getComputedStyle(e).backgroundColor));
+		expect(await good.evaluate(e => getComputedStyle(e).backgroundColor))
+			.not.toBe(await down.evaluate(e => getComputedStyle(e).backgroundColor));
+		await expect(down).toHaveClass(/pulseTick--bad/);
 
 		// Labels show in full in every theme: none is cut with an ellipsis, and a
 		// label wider than its item wraps inside it, so the item never overflows.
