@@ -834,10 +834,22 @@ describe('actions that change data', function () {
 		expect(intropage_e2e_probe('login_opts', $this->user, $this->row))->toBe('4');
 	});
 
-	it('saves the login option for a POST request', function () {
+	it('does not store the console start page for a user without the console realm', function () {
 		intropage_e2e_client('e2e_viewer')->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'loginopt_console', 'header' => 'false']);
 
-		expect(intropage_e2e_probe('login_opts', $this->user, $this->row))->toBe('2');
+		expect(intropage_e2e_probe('login_opts', $this->user, $this->row))->toBe('4');
+	});
+
+	it('saves the console start page for a POST request from a console user', function () {
+		$user = intropage_e2e_user_id('e2e_console');
+
+		try {
+			intropage_e2e_client('e2e_console')->post(INTROPAGE_E2E_PATH, ['intropage_action' => 'loginopt_console', 'header' => 'false']);
+
+			expect((string) intropage_e2e_cell('SELECT login_opts FROM user_auth WHERE id = ?', [$user]))->toBe('2');
+		} finally {
+			intropage_e2e_exec('UPDATE user_auth SET login_opts = 1 WHERE id = ?', [$user]);
+		}
 	});
 });
 
