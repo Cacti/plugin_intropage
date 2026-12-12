@@ -1,5 +1,15 @@
 # Changelog
 
+--- develop ---
+
+* issue#PRNUM: Remove a panel only from the dashboard it was removed on; the panel was taken off every dashboard of the user, and its data row was deleted while other dashboards still placed it
+* issue#PRNUM: Save only the panel update intervals shown in the settings form; intervals of panels not on the form were reset to 0, so their trends were collected on every poller run
+* issue#PRNUM: Open the copied dashboard after Use shared dashboard; the redirect URL was HTML-escaped, which dropped the dashboard id
+* issue#PRNUM: Enforce the limit of nine dashboards when a dashboard is added or a shared dashboard is used, not only in the Actions menu
+* issue#PRNUM: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
+* issue#PRNUM: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
+* issue#PRNUM: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
+
 --- 5.0.1 ---
 
 * security#506: Escape the log lines shown in the Analyze Cacti Log Details view

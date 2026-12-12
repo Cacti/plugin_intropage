@@ -379,6 +379,13 @@ function intropage_upgrade_database(): void {
 	// LIKE filter makes this a no-op on healthy installs.
 	db_execute("UPDATE plugin_hooks SET file = REPLACE(file, 'include/', 'includes/') WHERE name = 'intropage' AND file LIKE 'include/%'");
 
+	// Repair the "ntp_dns_dns" key an earlier upgrade from 4.0.2 wrote. Not tied
+	// to a version step, so installs already recorded at the current version are
+	// repaired too; the LIKE filter makes it a no-op on healthy installs.
+	db_execute("UPDATE plugin_intropage_user_auth
+		SET permissions = REPLACE(permissions, '\"ntp_dns_dns\":', '\"ntp_dns\":')
+		WHERE permissions LIKE '%ntp\\_dns\\_dns%'");
+
 	// Dashboard filters: MEDIUMTEXT panel data and the per-user filter table.
 	if (!db_table_exists('plugin_intropage_dashboard_filter')) {
 		intropage_upgrade_panel_filters();
@@ -496,7 +503,10 @@ function intropage_upgrade_database(): void {
 		if (cacti_version_compare($oldv, '4.0.2', '<=')) {
 			db_execute("UPDATE plugin_intropage_panel_definition SET panel_id='ntp_dns', name='NTP/DNS check' WHERE panel_id='ntp'");
 			db_execute("UPDATE plugin_intropage_panel_data SET panel_id='ntp_dns' WHERE panel_id='ntp'");
-			db_execute("UPDATE plugin_intropage_user_auth set permissions=REPLACE(permissions,'ntp','ntp_dns')");
+			// Rename only the exact "ntp" permission key: 4.0.2 itself already
+			// stores "ntp_dns", which this step reaches again (<= 4.0.2) and a
+			// plain substring replace would turn into "ntp_dns_dns".
+			db_execute("UPDATE plugin_intropage_user_auth SET permissions = REPLACE(permissions, '\"ntp\":', '\"ntp_dns\":')");
 			if (!db_column_exists('plugin_intropage_dashboard', 'shared')) {
 				db_execute('ALTER TABLE plugin_intropage_dashboard ADD COLUMN shared INT(1) NOT NULL default "0"');
 			}

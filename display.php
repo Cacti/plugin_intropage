@@ -58,6 +58,7 @@ function display_information(): bool {
 
 	include_once($config['base_path'] . '/plugins/intropage/includes/functions.php');
 	include_once($config['base_path'] . '/plugins/intropage/includes/database.php');
+	include_once($config['base_path'] . '/plugins/intropage/includes/settings.php');
 
 	intropage_upgrade_database();
 
@@ -78,17 +79,8 @@ function display_information(): bool {
 
 	$logging = read_config_option('log_verbosity', true);
 
-	// default actual user permissions
-	$user_panels = cacti_sizeof(get_allowed_panels());
-
-	if ($user_panels === false) {
-		db_execute_prepared('INSERT INTO plugin_intropage_user_auth
-			(user_id)
-			VALUES (?)',
-			[$_SESSION['sess_user_id']]);
-
-		$user_panels = 0;
-	}
+	// default permissions for a user that has none yet
+	intropage_ensure_user_permission((int) $_SESSION['sess_user_id']);
 
 	$selectedTheme = get_selected_theme();
 

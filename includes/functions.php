@@ -358,6 +358,88 @@ function intropage_resize_placement($panel_id, $user_id, $dashboard_id, bool $gr
 }
 
 /**
+ * Returns the dashboard the session is on. A favourite graph can be added from
+ * the graph pages before the user opened Intropage in this session, when no
+ * dashboard is recorded yet; the user's first dashboard is used then, and the
+ * default dashboard is created when the user has none.
+ *
+ * @param int $user_id The session user.
+ *
+ * @return int The dashboard id.
+ */
+function intropage_session_dashboard_id(int $user_id): int {
+	if (!empty($_SESSION['dashboard_id'])) {
+		return (int) $_SESSION['dashboard_id'];
+	}
+
+	$dashboard_id = (int) db_fetch_cell_prepared('SELECT MIN(dashboard_id)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?',
+		[$user_id]);
+
+	if ($dashboard_id <= 0) {
+		$dashboard_id = 1;
+
+		db_execute_prepared('INSERT IGNORE INTO plugin_intropage_dashboard
+			(user_id, dashboard_id, name)
+			VALUES (?, ?, ?)',
+			[$user_id, $dashboard_id, __('Default', 'intropage')]);
+	}
+
+	$_SESSION['dashboard_id'] = $dashboard_id;
+
+	return $dashboard_id;
+}
+
+/**
+ * Tells whether a user already has the maximum of nine dashboards. The
+ * Actions menu hides the entries that add a dashboard at the limit; this is
+ * the server-side check behind it.
+ *
+ * @param int $user_id The user.
+ *
+ * @return bool True when the user cannot add another dashboard.
+ */
+function intropage_dashboard_limit_reached(int $user_id): bool {
+	return (int) db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?',
+		[$user_id]) >= 9;
+}
+
+/**
+ * Removes a panel from one dashboard of a user. The user's own panel data row
+ * is deleted only once no dashboard of theirs places it any more; a system
+ * panel's shared row is never deleted.
+ *
+ * @param int $panel_id     The plugin_intropage_panel_data row id.
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard the panel is removed from.
+ *
+ * @return void
+ */
+function intropage_drop_placement(int $panel_id, int $user_id, int $dashboard_id): void {
+	db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
+		WHERE user_id = ?
+		AND panel_id = ?
+		AND dashboard_id = ?',
+		[$user_id, $panel_id, $dashboard_id]);
+
+	$remaining = (int) db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_panel_dashboard
+		WHERE user_id = ?
+		AND panel_id = ?',
+		[$user_id, $panel_id]);
+
+	if ($remaining === 0) {
+		db_execute_prepared('DELETE FROM plugin_intropage_panel_data
+			WHERE user_id = ?
+			AND id = ?',
+			[$user_id, $panel_id]);
+	}
+}
+
+/**
  * Returns the dashboard a panel request applies to: the posted dashboard_id,
  * else the dashboard last shown in this session.
  *
@@ -587,22 +669,21 @@ function intropage_action_settings(): void {
 
 	if (cacti_sizeof($panels)) {
 		foreach ($panels as $panel) {
-			$interval = get_filter_request_var('crefresh_' . $panel['id'], FILTER_VALIDATE_INT);
+			// Only the intervals shown on the form are posted; a missing field
+			// reads as 0 and must not reset the stored interval.
+			foreach (['crefresh_' => 'refresh_interval', 'trefresh_' => 'trend_interval'] as $prefix => $column) {
+				if (!isset_request_var($prefix . $panel['id'])) {
+					continue;
+				}
 
-			if ($interval >= 0 && $interval <= 999999999) {
-				db_execute_prepared('UPDATE plugin_intropage_panel_data
-					SET refresh_interval = ?
-					WHERE id = ?',
-					[$interval, $panel['id']]);
-			}
+				$interval = get_filter_request_var($prefix . $panel['id'], FILTER_VALIDATE_INT);
 
-			$interval = get_filter_request_var('trefresh_' . $panel['id'], FILTER_VALIDATE_INT);
-
-			if ($interval >= 0 && $interval <= 999999999) {
-				db_execute_prepared('UPDATE plugin_intropage_panel_data
-					SET trend_interval = ?
-					WHERE id = ?',
-					[$interval, $panel['id']]);
+				if ($interval >= 0 && $interval <= 999999999) {
+					db_execute_prepared("UPDATE plugin_intropage_panel_data
+						SET $column = ?
+						WHERE id = ?",
+						[$interval, $panel['id']]);
+				}
 			}
 		}
 	}
@@ -683,16 +764,7 @@ function intropage_actions(): void {
 			// @codeCoverageIgnoreEnd
 		case 'droppanel':
 			if (get_filter_request_var('panel_id')) {
-				db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
-				WHERE user_id = ?
-				AND panel_id = ?',
-					[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
-
-				// Delete user data, but not system user data
-				db_execute_prepared('DELETE FROM plugin_intropage_panel_data
-				WHERE user_id = ?
-				AND id = ?',
-					[$_SESSION['sess_user_id'], get_request_var('panel_id')]);
+				intropage_drop_placement((int) get_request_var('panel_id'), (int) $_SESSION['sess_user_id'], intropage_request_dashboard_id());
 			}
 
 			break;
@@ -727,7 +799,7 @@ function intropage_actions(): void {
 
 			break;
 		case 'addpage':
-			if (filter_var($value, FILTER_VALIDATE_INT)) {
+			if (filter_var($value, FILTER_VALIDATE_INT) && !intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
 				$dashboard_id = db_fetch_cell_prepared('SELECT MAX(dashboard_id)+1
 				FROM plugin_intropage_dashboard
 				WHERE user_id = ?',
@@ -745,6 +817,10 @@ function intropage_actions(): void {
 				header('Location: ' . html_escape("$redirectPage?header=false"));
 
 				exit;
+			}
+
+			if (intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
+				raise_message('dashboard_limit', __('You can create up to 9 dashboards.', 'intropage'), MESSAGE_LEVEL_ERROR);
 			}
 
 			break;
@@ -786,6 +862,16 @@ function intropage_actions(): void {
 					[$_SESSION['sess_user_id'], get_request_var('graph_id'), $_SESSION['sess_current_timespan']]);
 
 				if ($exists) {
+					// Remove the placements first, so none is left pointing at a deleted row
+					db_execute_prepared('DELETE pda
+					FROM plugin_intropage_panel_dashboard AS pda
+					INNER JOIN plugin_intropage_panel_data AS pd
+					ON pd.id = pda.panel_id
+					WHERE pd.user_id = ?
+					AND pd.fav_graph_id = ?
+					AND pd.fav_graph_timespan = ?',
+						[$_SESSION['sess_user_id'], get_request_var('graph_id'), $_SESSION['sess_current_timespan']]);
+
 					db_execute_prepared('DELETE FROM plugin_intropage_panel_data
 					WHERE user_id = ?
 					AND fav_graph_id = ?
@@ -812,7 +898,7 @@ function intropage_actions(): void {
 
 				$id = db_fetch_insert_id();
 
-				intropage_add_placement($id, $_SESSION['sess_user_id'], $_SESSION['dashboard_id']);
+				intropage_add_placement($id, $_SESSION['sess_user_id'], intropage_session_dashboard_id((int) $_SESSION['sess_user_id']));
 			}
 
 			break;
@@ -923,6 +1009,12 @@ function intropage_actions(): void {
 				WHERE dashboard_id = ? AND user_id = ?',
 					[$value, $value_ext]);
 
+				if ($shared && intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
+					raise_message('dashboard_limit', __('Cannot use shared dashboard - dashboard limit reached.', 'intropage'), MESSAGE_LEVEL_ERROR);
+
+					break;
+				}
+
 				if ($shared) {
 					$username = get_username($value_ext);
 
@@ -958,9 +1050,15 @@ function intropage_actions(): void {
 
 					raise_message('dashboard_added', __('Dashboard has been added, please wait few poller cycle for data', 'intropage'), MESSAGE_LEVEL_INFO);
 
-					header('Location: ' . html_escape("$redirectPage?header=false&dashboard_id=$new_dashboard_id"));
+					// A Location header is a URL, not HTML: an escaped '&amp;' would
+					// drop dashboard_id and land on the previous dashboard.
+					// @codeCoverageIgnoreStart
+					$_SESSION['dashboard_id'] = (int) $new_dashboard_id;
+
+					header('Location: ' . "$redirectPage?header=false&dashboard_id=" . (int) $new_dashboard_id);
 
 					exit;
+					// @codeCoverageIgnoreEnd
 				} else {
 					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_INFO);
 				}
