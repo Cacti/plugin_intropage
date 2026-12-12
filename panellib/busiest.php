@@ -747,13 +747,21 @@ function busiest_traffic($panel, $user_id): void {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$columns = " name_cache AS name, dtd.local_data_id AS ldid,
-			average/(SELECT average FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue,
-			peak + (SELECT peak FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in') AS xpeak ";
+		// The average is taken over the same devices as the list: in + out
+		$columns = " dtd.local_data_id AS ldid,
+			average + (SELECT average FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue ";
 
-		$query = ' FROM data_template_data AS dtd LEFT JOIN data_source_stats_hourly AS dsh ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND rrd_name=\'traffic_out\' ';
+		$query = " FROM data_template_data AS dtd
+			LEFT JOIN data_source_stats_hourly AS dsh
+			ON dtd.local_data_id = dsh.local_data_id
+			LEFT JOIN data_local AS dl
+			ON dl.id = dtd.local_data_id
+			LEFT JOIN host AS h
+			ON h.id = dl.host_id
+			WHERE h.disabled != 'on'
+			$q_host_cond
+			AND dtd.data_template_id = " . (int) $ds['id'] . "
+			AND rrd_name = 'traffic_out'";
 
 		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
 		$avg  = 0;
@@ -892,10 +900,17 @@ function busiest_interface_error($panel, $user_id): void {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$query = ' FROM data_template_data AS dtd
+		// The average is taken over the same devices as the list
+		$query = " FROM data_template_data AS dtd
 			LEFT JOIN data_source_stats_hourly AS dsh
 			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
+			LEFT JOIN data_local AS dl
+			ON dl.id = dtd.local_data_id
+			LEFT JOIN host AS h
+			ON h.id = dl.host_id
+			WHERE h.disabled != 'on'
+			$q_host_cond
+			AND dtd.data_template_id = " . (int) $ds['id'] . '
 			AND dsh.average IS NOT NULL';
 
 		$avg = db_fetch_cell('SELECT AVG(average)' . $query);
@@ -1628,14 +1643,21 @@ function busiest_traffic_detail(): array {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$columns = " dtd.local_data_id AS ldid, average/(SELECT average FROM data_source_stats_hourly
-			WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue ";
+		// The average is taken over the same devices as the list: in + out
+		$columns = " dtd.local_data_id AS ldid,
+			average + (SELECT average FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue ";
 
-		$query = ' FROM data_template_data AS dtd
+		$query = " FROM data_template_data AS dtd
 			LEFT JOIN data_source_stats_hourly AS dsh
 			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND rrd_name = \'traffic_out\' ';
+			LEFT JOIN data_local AS dl
+			ON dl.id = dtd.local_data_id
+			LEFT JOIN host AS h
+			ON h.id = dl.host_id
+			WHERE h.disabled != 'on'
+			$q_host_cond
+			AND dtd.data_template_id = " . (int) $ds['id'] . "
+			AND rrd_name = 'traffic_out'";
 
 		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
 		$avg  = 0;
@@ -1717,7 +1739,7 @@ function busiest_interface_error_detail(): array {
 	global $config;
 
 	$panel = [
-		'name'   => __('Busiest traffic (in+out)', 'intropage'),
+		'name'   => __('Busiest Interface error', 'intropage'),
 		'alarm'  => 'grey',
 		'detail' => '',
 	];
@@ -1771,10 +1793,17 @@ function busiest_interface_error_detail(): array {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$query = ' FROM data_template_data AS dtd
+		// The average is taken over the same devices as the list
+		$query = " FROM data_template_data AS dtd
 			LEFT JOIN data_source_stats_hourly AS dsh
 			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
+			LEFT JOIN data_local AS dl
+			ON dl.id = dtd.local_data_id
+			LEFT JOIN host AS h
+			ON h.id = dl.host_id
+			WHERE h.disabled != 'on'
+			$q_host_cond
+			AND dtd.data_template_id = " . (int) $ds['id'] . '
 			AND dsh.average IS NOT NULL';
 
 		$avg = db_fetch_cell('SELECT AVG(average)' . $query);
