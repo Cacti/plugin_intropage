@@ -1522,12 +1522,6 @@ function intropage_detail_panel(): void {
 
 	$panel_id = get_filter_request_var('panel_id');
 
-	if ($panel_id != 'analyze_db') {
-		$forced_update = filter_var(get_nfilter_request_var('force'), FILTER_VALIDATE_BOOLEAN);
-	} else {
-		$forced_update = false;
-	}
-
 	// Look the row up before get_panel(), which would create a row for an id that does not exist
 	$panel_name = db_fetch_cell_prepared('SELECT panel_id
 		FROM plugin_intropage_panel_data
