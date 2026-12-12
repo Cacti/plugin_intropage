@@ -109,11 +109,79 @@ it('registers a full-width user panel that refreshes no faster than once a minut
 
 it('parses the pinned data sources and drops malformed and repeated entries', function () {
 	expect(pulse_ticker_pins(" 12:traffic_in, 15\n12:traffic_in 0 x7 7:bad-name 8:" . str_repeat('a', 20) . ' 9:cpu'))->toBe([
-		['local_data_id' => 12, 'rrd_name' => 'traffic_in'],
-		['local_data_id' => 15, 'rrd_name' => ''],
-		['local_data_id' => 9, 'rrd_name' => 'cpu'],
+		['local_data_id' => 12, 'rrd_name' => 'traffic_in', 'lower_is_better' => false],
+		['local_data_id' => 15, 'rrd_name' => '', 'lower_is_better' => false],
+		['local_data_id' => 9, 'rrd_name' => 'cpu', 'lower_is_better' => false],
 	])->and(pulse_ticker_pins(''))->toBe([])
 		->and(pulse_ticker_pins(implode(',', range(1, 20))))->toHaveCount(INTROPAGE_PULSE_TICKER_MAX);
+});
+
+it('reads a tilde after a pin as lower is better, and nothing else as a flag', function () {
+	expect(pulse_ticker_pins('20:ping~, 21~ 22:cpu 23:cpu~~ 24~:x ~25 20:ping'))->toBe([
+		['local_data_id' => 20, 'rrd_name' => 'ping', 'lower_is_better' => true],
+		['local_data_id' => 21, 'rrd_name' => '', 'lower_is_better' => true],
+		['local_data_id' => 22, 'rrd_name' => 'cpu', 'lower_is_better' => false],
+	]);
+});
+
+it('tells good news from bad news by the direction and by which values are better', function (string $direction, bool $lower, string $tone) {
+	expect(pulse_tone($direction, $lower))->toBe($tone);
+})->with([
+	'rise, higher is better'  => ['up', false, 'good'],
+	'fall, higher is better'  => ['down', false, 'bad'],
+	'rise, lower is better'   => ['up', true, 'bad'],
+	'fall, lower is better'   => ['down', true, 'good'],
+	'flat, higher is better'  => ['flat', false, ''],
+	'flat, lower is better'   => ['flat', true, ''],
+	'unknown, lower is better' => ['none', true, ''],
+	'unknown, higher is better' => ['none', false, ''],
+]);
+
+it('tints an item by good or bad news while the arrow keeps the real direction', function () {
+	$higher = pulse_ticker_item('core-sw', 'traffic_in', 75.0, 100.0);
+	$lower  = pulse_ticker_item('core-sw', 'polling_time', 75.0, 100.0, true);
+	$rise   = pulse_ticker_item('core-sw', 'polling_time', 125.0, 100.0, true);
+	$flat   = pulse_ticker_item('core-sw', 'polling_time', 100.0, 100.0, true);
+
+	expect($higher)->toContain('pulseTick--down pulseTick--bad')
+		->and($lower)->toContain('pulseTick--down pulseTick--good')
+		->and($lower)->toContain('▼')
+		->and($rise)->toContain('pulseTick--up pulseTick--bad')
+		->and($rise)->toContain('▲')
+		->and($flat)->toContain('pulseTick--flat"')
+		->and($flat)->not->toContain('pulseTick--good')
+		->and($flat)->not->toContain('pulseTick--bad');
+});
+
+it('carries the lower is better mark of a pin to its ticker items', function () {
+	$GLOBALS['__test_config']['intropage_pulse_ticker_items'] = '3:ping~, 4';
+	$GLOBALS['__test_ticker_graphs']                          = [1003, 1004];
+
+	pulse_test_queries(fn ($sql, $params) => [
+		3 => [pulse_test_row(3, 'edge', 'ping', 5.0, 8.0)],
+		4 => [pulse_test_row(4, 'core', 'traffic_in', 5.0, 8.0)],
+	][$params[0]] ?? []);
+
+	expect(array_column(pulse_ticker_items(5), 'lower_is_better', 'local_data_id'))->toBe([3 => true, 4 => false]);
+
+	$GLOBALS['__test_config']['intropage_pulse_ticker_items'] = '';
+	pulse_test_queries(fn () => [pulse_test_row(9, 'edge', 'ping', 5.0, 8.0)]);
+	$GLOBALS['__test_ticker_graphs'] = [1009];
+
+	expect(array_unique(array_column(pulse_ticker_items(5), 'lower_is_better')))->toBe([false]);
+});
+
+it('renders a fallen lower is better pin as good news and the same pin without the mark as bad', function () {
+	$GLOBALS['__test_ticker_graphs'] = [1003];
+
+	foreach (['3:polling_time~' => 'pulseTick--down pulseTick--good', '3:polling_time' => 'pulseTick--down pulseTick--bad'] as $pin => $classes) {
+		$GLOBALS['__test_config']['intropage_pulse_ticker_items'] = $pin;
+		pulse_test_queries(fn () => [pulse_test_row(3, 'edge', 'polling_time', 4.0, 6.0)]);
+
+		[$html] = pulse_test_render();
+
+		expect($html)->toContain($classes);
+	}
 });
 
 it('describes the change against the daily average with an arrow and a sign', function (float $current, ?float $baseline, array $delta) {
@@ -313,7 +381,7 @@ it('says when there is nothing to show', function () {
 });
 
 it('keeps the ticker browser fixture in step with the panel output', function () {
-	$GLOBALS['__test_config']['intropage_pulse_ticker_items'] = '1, 2, 3, 4, 5';
+	$GLOBALS['__test_config']['intropage_pulse_ticker_items'] = '1, 2, 3, 4, 5, 6:polling_time~';
 	$GLOBALS['__test_ticker_graphs']                          = range(1000, 1010);
 
 	pulse_test_queries(fn ($sql, $params) => [
@@ -322,6 +390,7 @@ it('keeps the ticker browser fixture in step with the panel output', function ()
 		3 => [pulse_test_row(3, 'edge-switch-02 - CPU Utilization', 'cpu', 42.0, 42.0)],
 		4 => [pulse_test_row(4, 'branch-firewall-03 - Ping Latency', 'ping', 12.4, null)],
 		5 => [pulse_test_row(5, 'distribution-switch-with-a-long-description-04 - Traffic', 'traffic_in', 640.0, 500.0)],
+		6 => [pulse_test_row(6, 'core-router-01 - Polling Time', 'polling_time', 3.2, 4.0)],
 	][$params[0]] ?? []);
 
 	[$ticker, $alarm] = pulse_test_render();
