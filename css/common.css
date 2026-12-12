@@ -60,6 +60,43 @@
 	grid-area: span 3/span 2;
 }
 
+/* A full-panel spans the whole row whatever the column count. */
+.panel_1_full {
+	grid-row: span 1;
+	grid-column: 1/-1;
+}
+
+.panel_2_full {
+	grid-row: span 2;
+	grid-column: 1/-1;
+}
+
+.panel_3_full {
+	grid-row: span 3;
+	grid-column: 1/-1;
+}
+
+.container_col_6 {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* Dense layout, chosen per dashboard: tighter gaps and a row unit, so the
+   panels of a row line up however much each one holds. A panel still grows
+   past the unit rather than clipping its content. */
+#panel_container.layout_dense {
+	gap: 8px;
+	grid-auto-rows: minmax(112px, auto);
+	font-variant-numeric: tabular-nums;
+}
+
+#panel_container.layout_dense > .grid_item {
+	margin: 0;
+}
+
+#panel_container.layout_dense .panel_data {
+	min-height: 0;
+}
+
 .grid_item {
 	padding: 0;
 	margin-right: 5px;
@@ -539,4 +576,71 @@
 	padding: 16px 6px;
 	text-align: center;
 	opacity: .8;
+}
+
+/* ---- Overview panels ---- */
+
+/* Data Source Ticker: compact items on one line, wrapping when it is full. */
+.pulseTicker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 6px 4px;
+	list-style: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.pulseTick {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	max-width: 100%;
+	padding: 2px 10px;
+	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border-radius: 14px;
+}
+
+/* The label shows in full: a long one wraps inside its item instead of being
+   cut, and the value and change keep to one line beside it. */
+.pulseTickName {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.pulseTickValue,
+.pulseTickDelta {
+	white-space: nowrap;
+}
+
+.pulseTickDs {
+	font-size: 11px;
+}
+
+.pulseTickValue,
+.pulseTickDelta {
+	font-weight: 600;
+}
+
+/* The colour says good or bad news, the arrow says the direction: a falling
+   value is good when the data source is pinned as lower is better. Severity
+   text mixes the hue with the theme's text colour, as the command panels do. */
+.pulseTick--good {
+	background: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 14%, transparent);
+}
+
+.pulseTick--good .pulseTickDelta {
+	color: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 30%, currentColor);
+}
+
+.pulseTick--bad {
+	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 14%, transparent);
+}
+
+.pulseTick--bad .pulseTickDelta {
+	color: color-mix(in srgb, var(--cc-sev-down, #cc0000) 30%, currentColor);
+}
+
+.pulseEmpty {
+	padding: 8px 6px;
 }

@@ -379,4 +379,15 @@ $intropage_settings = [
 		'default'       => 'world',
 		'array'         => intropage_map_areas(),
 	],
+	'intropage_pulse_header' => [
+		'friendly_name' => __('Overview Panels', 'intropage'),
+		'method'        => 'spacer',
+	],
+	'intropage_pulse_ticker_items' => [
+		'friendly_name' => __('Ticker Data Sources', 'intropage'),
+		'description'   => __('The data sources the Data Source Ticker shows, in this order: data source ids, each optionally followed by a colon and a data source name, separated by commas, for example 12:traffic_in, 15. Add a tilde after an entry when a lower value is better, such as polling time or latency, for example 20:ping~: a fall then shows green and a rise red, while the arrow still shows the real direction. At most 12 are shown, and each user sees only the ones on devices and graphs they may view. Leave empty to show the busiest interface traffic, CPU and ping latency data sources.', 'intropage'),
+		'method'        => 'textbox',
+		'max_length'    => 255,
+		'default'       => '',
+	],
 ];
