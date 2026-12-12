@@ -686,7 +686,9 @@ function intropage_new_user_permission(int $user_id): void {
 		$user = [];
 	}
 
-	if (($user['permissions'] ?? '') == '') {
+	// Effective permissions are the union of the user's and their groups'
+	// sets, so defaults on the user row would widen what a group grants.
+	if (($user['permissions'] ?? '') == '' && !intropage_user_group_permissions_set($user_id)) {
 		$panels = db_fetch_assoc('SELECT panel_id FROM plugin_intropage_panel_definition WHERE level = 1');
 
 		foreach ($panels as $panel) {
@@ -700,6 +702,28 @@ function intropage_new_user_permission(int $user_id): void {
 			WHERE user_id = ?',
 			[json_encode($permissions), $user_id]);
 	}
+}
+
+/**
+ * Tells whether an administrator saved an Intropage permission set for one
+ * of a user's groups, in which case the group manages the user's panels and
+ * no per-user defaults are granted. A save always stores JSON, even with every
+ * panel unticked ({"panel":""}, or [] with no panels defined); the row created
+ * just by opening the group's tab keeps the empty default and is ignored.
+ *
+ * @param int $user_id The user.
+ *
+ * @return bool True when a group of the user has a saved permission set.
+ */
+function intropage_user_group_permissions_set(int $user_id): bool {
+	return (int) db_fetch_cell_prepared("SELECT COUNT(*)
+		FROM plugin_intropage_user_group_auth AS ga
+		INNER JOIN user_auth_group_members AS gm
+		ON gm.group_id = ga.user_group_id
+		WHERE gm.user_id = ?
+		AND ga.permissions IS NOT NULL
+		AND ga.permissions != ''",
+		[$user_id]) > 0;
 }
 
 /**
@@ -729,7 +753,32 @@ function intropage_copy_user($user): array {
  * @return array The unmodified $save array.
  */
 function intropage_user_admin_setup_sql_save($save): array {
-	intropage_new_user_permission($save['id']);
+	// This hook runs before core saves the user, so a new user has no id yet;
+	// intropage_ensure_user_permission() grants the defaults on their first
+	// dashboard view instead of storing them under user 0.
+	if (!empty($save['id'])) {
+		intropage_new_user_permission((int) $save['id']);
+	}
 
 	return ($save);
+}
+
+/**
+ * Grants a user the default panel permissions while they have none stored,
+ * such as a user created in User Management (whose id does not exist when the
+ * save hook runs). Permissions an administrator saved are kept, even when they
+ * are all off.
+ *
+ * @param int $user_id The user viewing the dashboard.
+ *
+ * @return void
+ */
+function intropage_ensure_user_permission(int $user_id): void {
+	if ($user_id <= 0) {
+		return;
+	}
+
+	// Creates the row when missing and grants the defaults only while the
+	// stored permissions are empty; an administrator's save is never empty.
+	intropage_new_user_permission($user_id);
 }
