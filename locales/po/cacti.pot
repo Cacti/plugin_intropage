@@ -2848,3 +2848,11 @@ msgstr ""
 #: setup.php
 msgid "Actions"
 msgstr ""
+
+#: includes/functions.php
+msgid "You do not have permission to view this graph"
+msgstr ""
+
+#: includes/functions.php
+msgid "Favorite Graph"
+msgstr ""

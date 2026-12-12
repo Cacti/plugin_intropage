@@ -312,6 +312,21 @@ if (!function_exists('get_allowed_devices')) {
 		return $rows;
 	}
 }
+if (!function_exists('is_graph_allowed')) {
+	/**
+	 * Stub for Cacti's graph permission check.
+	 *
+	 * @param int $local_graph_id The graph being checked.
+	 * @param int $user_id        The user the check is for.
+	 *
+	 * @return bool $GLOBALS['__test_graph_allowed'], true by default.
+	 */
+	function is_graph_allowed($local_graph_id, $user_id = 0) {
+		$GLOBALS['__test_graph_checks'][] = array($local_graph_id, $user_id);
+
+		return $GLOBALS['__test_graph_allowed'] ?? true;
+	}
+}
 if (!function_exists('read_user_setting')) {
 	function read_user_setting($n, $f = false, $force = false, $user_id = 0) {
 		return $GLOBALS['__test_user_setting'][$n] ?? $f;

@@ -505,8 +505,10 @@ function intropage_add_command_dashboard(): int {
 			$qpanel = get_panel($data_id, $user_id);
 			$update = $qpanel['definition']['update_func'] ?? '';
 
+			// A system panel renders as user 0 only once the session is closed;
+			// until then the poller fills it.
 			if ($update != '' && function_exists($update)) {
-				$update($qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
+				intropage_panel_render($update, $qpanel, $qpanel['definition']['level'] == PANEL_SYSTEM ? 0 : $user_id);
 			}
 		}
 
@@ -843,6 +845,13 @@ function intropage_actions(): void {
 			break;
 		case 'favgraph':
 			if (get_filter_request_var('graph_id')) {
+				// Only graphs the user may view can become favourites.
+				if (!is_graph_allowed((int) get_request_var('graph_id'), (int) $_SESSION['sess_user_id'])) {
+					raise_message('custom_error', __('You do not have permission to view this graph', 'intropage'), MESSAGE_LEVEL_ERROR);
+
+					break;
+				}
+
 				// already fav?
 
 				$exists = db_fetch_cell_prepared('SELECT COUNT(*)
@@ -933,32 +942,7 @@ function intropage_actions(): void {
 
 			break;
 		case 'timespan':
-			$timespan = $value;
-
-			if (filter_var($value, FILTER_VALIDATE_INT)) {
-				set_user_setting('intropage_timespan', $value);
-			}
-
-			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
-			FROM plugin_intropage_panel_dashboard AS ipda
-			INNER JOIN plugin_intropage_panel_data AS ipd
-			ON ipda.panel_id = ipd.id
-			WHERE ipda.user_id = ?',
-				[$_SESSION['sess_user_id']]);
-
-			foreach ($panels as $panel) {
-				$qpanel = get_panel($panel['panel_id'], $_SESSION['sess_user_id']);
-
-				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
-					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
-					}
-				}
-			}
+			intropage_change_timespan($value);
 
 			break;
 		case 'important':
@@ -1108,34 +1092,48 @@ function intropage_actions_timespan(): void {
 
 	switch ($action) {
 		case 'timespan':
-			$timespan = $value;
-
-			if (filter_var($value, FILTER_VALIDATE_INT)) {
-				set_user_setting('intropage_timespan', $value);
-			}
-
-			$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
-			FROM plugin_intropage_panel_dashboard AS ipda
-			INNER JOIN plugin_intropage_panel_data AS ipd
-			ON ipda.panel_id = ipd.id
-			WHERE ipda.user_id = ?',
-				[$_SESSION['sess_user_id']]);
-
-			foreach ($panels as $panel) {
-				$qpanel = get_panel($panel['panel_id'], $_SESSION['sess_user_id']);
-
-				if (isset($qpanel['definition']['trends_func']) && $qpanel['definition']['trends_func'] != '') {
-					if (function_exists($qpanel['definition']['update_func'])) {
-						if ($qpanel['definition']['level'] == 0) {
-							$qpanel['definition']['update_func']($qpanel, 0, $timespan);
-						} else {
-							$qpanel['definition']['update_func']($qpanel, $_SESSION['sess_user_id'], $timespan);
-						}
-					}
-				}
-			}
+			intropage_change_timespan($value);
 
 			break;
+	}
+}
+
+/**
+ * Applies a timespan chosen in either timespan selector: stores it for the
+ * session user, drops the cached renders of the user's own panels (they were
+ * made for the previous timespan) and re-renders the trend panels on the
+ * user's dashboards with it. The session is still open here, so a system
+ * panel is not re-rendered (see intropage_panel_render()): it keeps its
+ * stored result, rendered as user 0 by the poller, as it does not follow the
+ * viewer's timespan.
+ *
+ * @param int|string $value The timespan in seconds, as selected.
+ *
+ * @return void
+ */
+function intropage_change_timespan($value): void {
+	$user_id = (int) $_SESSION['sess_user_id'];
+
+	if (filter_var($value, FILTER_VALIDATE_INT)) {
+		set_user_setting('intropage_timespan', $value);
+	}
+
+	intropage_render_cache_forget_user($user_id);
+
+	$panels = db_fetch_assoc_prepared('SELECT DISTINCT ipd.panel_id
+		FROM plugin_intropage_panel_dashboard AS ipda
+		INNER JOIN plugin_intropage_panel_data AS ipd
+		ON ipda.panel_id = ipd.id
+		WHERE ipda.user_id = ?',
+		[$user_id]);
+
+	foreach ($panels as $panel) {
+		$qpanel     = get_panel($panel['panel_id'], $user_id);
+		$definition = $qpanel['definition'];
+
+		if (!empty($definition['trends_func']) && function_exists($definition['update_func'])) {
+			intropage_panel_render($definition['update_func'], $qpanel, $definition['level'] == 0 ? 0 : $user_id, $value);
+		}
 	}
 }
 
@@ -1504,12 +1502,6 @@ function intropage_reload_panel(): void {
 	session_write_close();
 
 	if (is_array($panel) && cacti_sizeof($panel)) {
-		// Force update for chart data always
-
-		if (!is_null($panel['data']) && str_contains($panel['data'], '<script')) {
-			$forced_update = true;
-		}
-
 		// Source panel (not favgraph)
 		if (isset($panels[$panel['panel_id']])) {
 			$spanel = $panels[$panel['panel_id']];
@@ -2299,7 +2291,9 @@ function update_registered_panels(array $panels): void {
  *                                graph's display timespan.
  *
  * @return array|null The rendered panel result ('name', 'alarm',
- *                    'data'), or null if $fav_graph_id is not set.
+ *                    'data'), a placeholder without the graph title
+ *                    when the session user may not view the graph, or
+ *                    null if $fav_graph_id is not set.
  *
  * @global array $config           Cacti global configuration array;
  *                                 used to build the graph image URL and
@@ -2321,6 +2315,15 @@ function intropage_favourite_graph(int $fav_graph_id, int $fav_graph_timespan) {
 	}
 
 	if (!empty($fav_graph_id)) {
+		// Re-check on every render: graph permissions can change after the favourite was added.
+		if (!is_graph_allowed($fav_graph_id, (int) $_SESSION['sess_user_id'])) {
+			return [
+				'name'  => __('Favorite Graph', 'intropage'),
+				'alarm' => 'grey',
+				'data'  => __('You do not have permission to view this graph', 'intropage'),
+			];
+		}
+
 		$result = [
 			'name'   => '', // we don't need name here
 			'alarm'  => 'grey',
