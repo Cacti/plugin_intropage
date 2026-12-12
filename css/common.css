@@ -622,20 +622,22 @@
 	font-weight: 600;
 }
 
-/* Severity text mixes the hue with the theme's text colour, as the command panels do. */
-.pulseTick--up {
+/* The colour says good or bad news, the arrow says the direction: a falling
+   value is good when the data source is pinned as lower is better. Severity
+   text mixes the hue with the theme's text colour, as the command panels do. */
+.pulseTick--good {
 	background: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 14%, transparent);
 }
 
-.pulseTick--up .pulseTickDelta {
+.pulseTick--good .pulseTickDelta {
 	color: color-mix(in srgb, var(--cc-sev-up, #3c9a5f) 30%, currentColor);
 }
 
-.pulseTick--down {
+.pulseTick--bad {
 	background: color-mix(in srgb, var(--cc-sev-down, #cc0000) 14%, transparent);
 }
 
-.pulseTick--down .pulseTickDelta {
+.pulseTick--bad .pulseTickDelta {
 	color: color-mix(in srgb, var(--cc-sev-down, #cc0000) 30%, currentColor);
 }
 
