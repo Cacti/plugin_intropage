@@ -519,6 +519,81 @@ function intropage_add_command_dashboard(): int {
 }
 
 /**
+ * Names the user setting that records the layout of one of a user's
+ * dashboards. The layout belongs to the dashboard, so each one has its own.
+ *
+ * @param int $dashboard_id The dashboard id.
+ *
+ * @return string The settings_user name.
+ */
+function intropage_dashboard_layout_setting(int $dashboard_id): string {
+	return 'intropage_layout_' . $dashboard_id;
+}
+
+/**
+ * Reads the layout of one of a user's dashboards. The value comes from the
+ * database, not read_user_setting(): that function keeps one session cache
+ * keyed by setting name alone, so a layout removed behind the session's back
+ * (choosing standard, removing the dashboard) would keep drawing as dense,
+ * and reading another user's shared dashboard would put that user's layout
+ * in the cache under the viewer's own dashboard id.
+ *
+ * @param int $dashboard_id The dashboard id.
+ * @param int $user_id      The user who owns the dashboard.
+ *
+ * @return string 'dense' or 'standard'.
+ */
+function intropage_dashboard_layout(int $dashboard_id, int $user_id): string {
+	$layout = db_fetch_cell_prepared('SELECT value
+		FROM settings_user
+		WHERE user_id = ?
+		AND name = ?',
+		[$user_id, intropage_dashboard_layout_setting($dashboard_id)]);
+
+	return $layout === 'dense' ? 'dense' : 'standard';
+}
+
+/**
+ * Stores the layout of one of a user's dashboards. The standard layout is
+ * the default, so choosing it removes the setting rather than storing it;
+ * a dashboard created later under the same id then starts out standard.
+ *
+ * @param int    $dashboard_id The dashboard id.
+ * @param int    $user_id      The user who owns the dashboard.
+ * @param string $layout       'dense'; any other value selects standard.
+ *
+ * @return void
+ */
+function intropage_set_dashboard_layout(int $dashboard_id, int $user_id, string $layout): void {
+	if ($layout === 'dense') {
+		set_user_setting(intropage_dashboard_layout_setting($dashboard_id), 'dense', $user_id);
+	} else {
+		db_execute_prepared('DELETE FROM settings_user
+			WHERE user_id = ?
+			AND name = ?',
+			[$user_id, intropage_dashboard_layout_setting($dashboard_id)]);
+	}
+}
+
+/**
+ * Builds the class list of a dashboard's panel grid. The dense layout puts
+ * more, smaller columns on a line and tightens the gaps; "more panels on a
+ * line" still widens either layout by one step.
+ *
+ * @param string $layout 'dense' or 'standard'.
+ * @param bool   $wide   Whether the user chose more panels on a line.
+ *
+ * @return string The classes for the panel_container list.
+ */
+function intropage_panel_container_class(string $layout, bool $wide): string {
+	if ($layout === 'dense') {
+		return 'container_col_' . ($wide ? 6 : 4) . ' layout_dense';
+	}
+
+	return 'container_col_' . ($wide ? 4 : 3);
+}
+
+/**
  * Validates and normalizes a raw dashboard id value (must be a
  * non-negative integer string with no leading zeros) into an integer.
  * Called from intropage_action_settings() to safely parse dashboard
@@ -710,6 +785,7 @@ function intropage_actions(): void {
 
 				// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
 				// @codeCoverageIgnoreStart
+				intropage_set_dashboard_layout($value, (int) $_SESSION['sess_user_id'], 'standard');
 				intropage_delete_dashboard_filters((int) $_SESSION['sess_user_id'], (int) $value);
 				// @codeCoverageIgnoreEnd
 
@@ -903,6 +979,18 @@ function intropage_actions(): void {
 			}
 
 			break;
+		case 'layout':
+			$owned = filter_var($value_ext, FILTER_VALIDATE_INT) && db_fetch_cell_prepared('SELECT COUNT(*)
+				FROM plugin_intropage_dashboard
+				WHERE user_id = ?
+				AND dashboard_id = ?',
+				[$_SESSION['sess_user_id'], (int) $value_ext]);
+
+			if ($owned) {
+				intropage_set_dashboard_layout((int) $value_ext, (int) $_SESSION['sess_user_id'], (string) $value);
+			}
+
+			break;
 		case 'share':
 			db_execute_prepared('UPDATE plugin_intropage_dashboard
 			SET shared = 1
@@ -953,6 +1041,7 @@ function intropage_actions(): void {
 
 					// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
 					// @codeCoverageIgnoreStart
+					intropage_set_dashboard_layout((int) $new_dashboard_id, (int) $_SESSION['sess_user_id'], intropage_dashboard_layout($value, (int) $value_ext));
 					intropage_copy_dashboard_filters((int) $value_ext, (int) $value, (int) $_SESSION['sess_user_id'], (int) $new_dashboard_id);
 					// @codeCoverageIgnoreEnd
 
@@ -2681,6 +2770,32 @@ function human_filesize($bytes, int $decimals = 2): string {
 }
 
 /**
+ * Maps a panel's width and height to the grid span class that sizes its
+ * card: panel_<rows>_<columns>, where columns is 1 for a quarter panel,
+ * 2 for any other fixed width, and "full" for a panel that spans the whole
+ * row whatever the dashboard's column count.
+ *
+ * @param string $width  The panel width ('quarter-panel', 'half-panel' or
+ *                       'full-panel').
+ * @param string $height The panel height ('normal', 'double' or 'triple').
+ *
+ * @return string The grid span class.
+ */
+function intropage_panel_grid_class(string $width, string $height): string {
+	$rows = ['normal' => 1, 'double' => 2, 'triple' => 3][$height] ?? 1;
+
+	if ($width == 'quarter-panel') {
+		$columns = '1';
+	} elseif ($width == 'full-panel') {
+		$columns = 'full';
+	} else {
+		$columns = '2';
+	}
+
+	return 'panel_' . $rows . '_' . $columns;
+}
+
+/**
  * Prints an empty placeholder &lt;li&gt; grid item for a panel, sized
  * according to its width/height class, which the dashboard's client-
  * side JS then populates via an async reload call. Called while
@@ -2701,7 +2816,6 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 	global $config;
 
 	$panels = initialize_panel_library();
-	$class  = 'panel_1_1';
 
 	$act_param = db_fetch_row_prepared('SELECT panel_id
 		FROM plugin_intropage_panel_data
@@ -2723,23 +2837,7 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 		$height = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], $dashboard_id);
 	}
 
-	if ($width == 'quarter-panel') {
-		if ($height == 'normal') {
-			$class = 'panel_1_1';
-		} elseif ($height == 'double') {
-			$class = 'panel_2_1';
-		} elseif ($height == 'triple') {
-			$class = 'panel_3_1';
-		}
-	} else {	// double width
-		if ($height == 'normal') {
-			$class = 'panel_1_2';
-		} elseif ($height == 'double') {
-			$class = 'panel_2_2';
-		} elseif ($height == 'triple') {
-			$class = 'panel_3_2';
-		}
-	}
+	$class = intropage_panel_grid_class($width, $height);
 
 	$filter = intropage_panel_filter_state((string) $panel_type, (int) ($_SESSION['sess_user_id'] ?? 0), $dashboard_id);
 	$attrs  = cacti_sizeof($filter['names']) ? ' data-filters="' . html_escape(implode(',', $filter['names'])) . '"' : '';

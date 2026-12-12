@@ -78,6 +78,21 @@ for (const { theme, palette } of themes) {
 			expect.soft(contrast.ratio, `${await text.innerText()} (${contrast.foreground})`).toBeGreaterThanOrEqual(4.5);
 		}
 
+		// Paper-plane's core theme colours device links dark green in odd and even rows;
+		// the plugin keeps them readable, idle and hovered. Other themes' own link
+		// colours come from their core stylesheets and vary by Cacti release.
+		if (theme === 'paper-plane') {
+			const links = await page.locator('.panel_data tr a.linkEditMain').all();
+			expect(links.length, 'device links in the fixture').toBeGreaterThan(0);
+			for (const link of links) {
+				const contrast = await link.evaluate(elementContrast);
+				expect.soft(contrast.ratio, `${await link.innerText()} link (${contrast.foreground})`).toBeGreaterThanOrEqual(4.5);
+				await link.hover();
+				const hovered = await link.evaluate(elementContrast);
+				expect.soft(hovered.ratio, `${await link.innerText()} hovered link (${hovered.foreground})`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+
 		// Each severity has its own colour on the map and in the sparklines.
 		const fills = await page.locator('.cmdMapPin circle').evaluateAll(circles => circles.map(c => getComputedStyle(c).fill));
 		expect(new Set(fills).size, 'distinct pin colours').toBe(4);
