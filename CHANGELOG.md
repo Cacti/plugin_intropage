@@ -2,6 +2,7 @@
 
 --- develop ---
 
+* security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
 * security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
