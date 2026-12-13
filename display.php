@@ -247,6 +247,9 @@ function display_information(): bool {
 	print '<a class="pic" href="' . html_escape("$redirectPage?action=configure") . '"><i class="intro_glyph fa fa-cog"></i></a>';
 	print '&nbsp; &nbsp; ';
 
+	// opens the panel palette, the side drawer for adding panels
+	print intropage_panel_palette_button();
+
 	// filters declared by the registered panels on this dashboard (e.g. Site),
 	// in a container that stays in place so adding or removing a panel can
 	// refresh it on its own
@@ -461,6 +464,9 @@ function display_information(): bool {
 	print '</select>';
 	print '</form>';
 
+	// the panel palette, outside the form so its search box cannot submit it
+	print intropage_panel_palette((int) $dashboard_id);
+
 	print '</div>';
 	print '<br style="clear: both" />';
 	print '</div>';
@@ -577,6 +583,7 @@ function display_information(): bool {
 
 	var intropage_text_data_error = <?php print json_encode(__('Error reading new data', 'intropage')); ?>;
 	var intropage_text_close = <?php print json_encode(__('Close', 'intropage')); ?>;
+	var intropage_text_resize = <?php print json_encode(__('Drag to resize', 'intropage')); ?>;
 
 	var panels = {};
 

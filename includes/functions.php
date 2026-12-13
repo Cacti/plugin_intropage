@@ -174,8 +174,8 @@ function process_page_request_variables(): void {
 			intropage_action_settings();
 		}
 	} elseif (isset_request_var('intropage_action')) {
-		// Rendering the panel select and the filter bar are read-only.
-		if ($posted || in_array(get_nfilter_request_var('intropage_action'), ['addpanelselect', 'filterbar'], true)) {
+		// Rendering the panel select, the filter bar and the palette are read-only.
+		if ($posted || in_array(get_nfilter_request_var('intropage_action'), ['addpanelselect', 'filterbar', 'palette'], true)) {
 			intropage_actions();
 		}
 	} elseif (isset_request_var('intropage_action_timespan')) {
@@ -365,6 +365,78 @@ function intropage_placement_height($panel_id, $user_id, $dashboard_id): string 
 }
 
 /**
+ * Returns the widths a panel can be resized to by its edge, keyed by the
+ * value the dashboard posts.
+ *
+ * @return array Map of posted value => panel width.
+ */
+function intropage_placement_widths(): array {
+	return [
+		'quarter' => 'quarter-panel',
+		'half'    => 'half-panel',
+		'full'    => 'full-panel',
+	];
+}
+
+/**
+ * Returns the width of a panel on a dashboard: the width the user gave the
+ * placement by resizing it, else the given default (the width of the panel's
+ * definition). The default is also returned before the upgrade has added the
+ * width column.
+ *
+ * @param int|string $panel_id     The plugin_intropage_panel_data row id.
+ * @param int|string $user_id      The user owning the dashboard.
+ * @param int|string $dashboard_id The dashboard the panel is shown on.
+ * @param string     $default      The width of the panel's definition.
+ *
+ * @return string The panel width, such as 'quarter-panel'.
+ */
+function intropage_placement_width($panel_id, $user_id, $dashboard_id, string $default): string {
+	if (!db_column_exists('plugin_intropage_panel_dashboard', 'width')) {
+		return $default;
+	}
+
+	$width = db_fetch_cell_prepared('SELECT width
+		FROM plugin_intropage_panel_dashboard
+		WHERE panel_id = ?
+		AND user_id = ?
+		AND dashboard_id = ?',
+		[$panel_id, $user_id, $dashboard_id]);
+
+	return in_array($width, intropage_placement_widths(), true) ? $width : $default;
+}
+
+/**
+ * Saves the width a user gave a panel on one of their dashboards by dragging
+ * its edge. Only the user's own placement on that dashboard changes.
+ *
+ * @param int|string $panel_id     The plugin_intropage_panel_data row id.
+ * @param int|string $user_id      The user owning the dashboard.
+ * @param int|string $dashboard_id The dashboard the panel is shown on.
+ * @param string     $width        The posted width: 'quarter', 'half' or 'full'.
+ *
+ * @return bool True when the width is one offered and the column exists;
+ *              the update changes nothing when the placement is not the
+ *              user's.
+ */
+function intropage_resize_placement_width($panel_id, $user_id, $dashboard_id, string $width): bool {
+	$widths = intropage_placement_widths();
+
+	if (!isset($widths[$width]) || !db_column_exists('plugin_intropage_panel_dashboard', 'width')) {
+		return false;
+	}
+
+	db_execute_prepared('UPDATE plugin_intropage_panel_dashboard
+		SET width = ?
+		WHERE user_id = ?
+		AND panel_id = ?
+		AND dashboard_id = ?',
+		[$widths[$width], $user_id, $panel_id, $dashboard_id]);
+
+	return true;
+}
+
+/**
  * Grows or shrinks a panel by one height step on one dashboard of a user.
  * Other dashboards showing the same panel keep their height. When this is the
  * only placement of the panel data row (for a system panel: across all users),
@@ -509,7 +581,7 @@ function intropage_request_dashboard_id(): int {
 
 /**
  * Copies the panels of a shared dashboard to a dashboard of another user,
- * keeping the order and height each panel has on the shared dashboard.
+ * keeping the order, height and width each panel has on the shared dashboard.
  * Only panels the receiving user is permitted to see are copied. A system
  * panel (data row of user 0) is shared by every user, so the new dashboard
  * places that same row. A user panel gets its own data row for the receiving
@@ -524,7 +596,10 @@ function intropage_request_dashboard_id(): int {
  * @return void
  */
 function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_id, $dashboard_id): void {
-	$placements = db_fetch_assoc_prepared('SELECT pda.panel_id, pda.priority, pda.height,
+	// the width column arrives with an upgrade step
+	$width = db_column_exists('plugin_intropage_panel_dashboard', 'width') ? 'pda.width' : 'NULL AS width';
+
+	$placements = db_fetch_assoc_prepared('SELECT pda.panel_id, pda.priority, pda.height, ' . $width . ',
 		pd.panel_id AS panel_name, pd.user_id AS owner_id
 		FROM plugin_intropage_panel_dashboard AS pda
 		INNER JOIN plugin_intropage_panel_data AS pd
@@ -540,8 +615,15 @@ function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_i
 
 		$priority = isset($placement['priority']) ? (int) $placement['priority'] : null;
 
+		$widths = array_flip(intropage_placement_widths());
+		$resize = $widths[$placement['width'] ?? ''] ?? null;
+
 		if ((int) $placement['owner_id'] === 0) {
 			intropage_add_placement($placement['panel_id'], $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
+
+			if ($resize !== null) {
+				intropage_resize_placement_width($placement['panel_id'], $user_id, $dashboard_id, $resize);
+			}
 
 			continue;
 		}
@@ -554,7 +636,13 @@ function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_i
 			[$user_id, $placement['panel_id']]);
 
 		if ($result) {
-			intropage_add_placement(db_fetch_insert_id(), $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
+			$data_id = db_fetch_insert_id();
+
+			intropage_add_placement($data_id, $user_id, $dashboard_id, $priority, $placement['height'] ?? null);
+
+			if ($resize !== null) {
+				intropage_resize_placement_width($data_id, $user_id, $dashboard_id, $resize);
+			}
 		}
 	}
 }
@@ -907,9 +995,21 @@ function intropage_actions(): void {
 			}
 
 			break;
+		case 'width':
+			if (get_filter_request_var('panel_id')) {
+				intropage_resize_placement_width(get_request_var('panel_id'), $_SESSION['sess_user_id'], intropage_request_dashboard_id(), (string) $value);
+			}
+
+			break;
 		case 'addpanelselect':
 			intropage_addpanel_select(get_filter_request_var('dashboard_id'));
 			exit;
+		case 'palette':
+			// Prints the panel palette and ends the request; the markup is unit-tested via intropage_panel_palette().
+			// @codeCoverageIgnoreStart
+			print intropage_panel_palette((int) get_filter_request_var('dashboard_id'));
+			exit;
+			// @codeCoverageIgnoreEnd
 		case 'filter':
 			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_filter().
 			// @codeCoverageIgnoreStart
@@ -3068,6 +3168,9 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 		$height = intropage_placement_height($panel_id, $_SESSION['sess_user_id'], $dashboard_id);
 	}
 
+	// the width the user gave the panel on this dashboard by its edge
+	$width = intropage_placement_width($panel_id, $_SESSION['sess_user_id'], $dashboard_id, (string) $width);
+
 	$class = intropage_panel_grid_class($width, $height);
 
 	$filter = intropage_panel_filter_state((string) $panel_type, (int) ($_SESSION['sess_user_id'] ?? 0), $dashboard_id);
@@ -3087,16 +3190,20 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 }
 
 /**
- * Renders the 'add panel' dropdown for a dashboard, listing panels not
- * already present on it, disabling entries the user isn't permitted to
- * view and omitting ones whose required plugin isn't enabled. Called
- * while rendering the dashboard toolbar.
+ * Lists the panels the session user can add to a dashboard: every defined
+ * panel not already on it (except the Admin alert), labelled with its source
+ * ("Core - ", "<Plugin> - ") and ordered by that label. Each entry carries the
+ * value the add request posts (the user's or the shared panel data row id
+ * when one exists, else the panel id), whether the user may see the panel
+ * and whether the panel is enabled. Used by the Panels menu and the panel
+ * palette.
  *
  * @param int $dashboard_id The dashboard to list addable panels for.
  *
- * @return void
+ * @return array List of ['panel_id', 'name' (not escaped), 'value',
+ *               'allowed', 'enabled'].
  */
-function intropage_addpanel_select(int $dashboard_id): void {
+function intropage_addable_panels(int $dashboard_id): array {
 	$add_panels = db_fetch_assoc_prepared('SELECT DISTINCT pd.panel_id, pd.name
 		FROM plugin_intropage_panel_definition AS pd
 		LEFT JOIN plugin_intropage_panel_data AS ppd
@@ -3111,63 +3218,147 @@ function intropage_addpanel_select(int $dashboard_id): void {
 		)',
 		[$_SESSION['sess_user_id'], $dashboard_id]);
 
-	// Prefix each option label with the panel's source ("Core - " /
-	// "<Plugin> - "), matching the Panel Library list, and HTML-escape it once
-	// here so every option below (including the "(no permission)" entries)
-	// renders the plugin-derived name safely without re-escaping per branch.
-	// Then order by the prefixed label, rather than with ORDER BY pd.name, so
-	// the menu stays grouped by source and reads as sorted even though the
-	// displayed label no longer matches the unprefixed database name.
+	// Prefix each label with the panel's source, matching the Panel Library
+	// list, and order by the prefixed label so the list stays grouped by
+	// source even though the label no longer matches the database name.
 	foreach ($add_panels as &$panel) {
-		$panel['name'] = html_escape(intropage_prefix_panel_name($panel['panel_id'], (string) $panel['name']));
+		$panel['name'] = intropage_prefix_panel_name($panel['panel_id'], (string) $panel['name']);
 	}
 
 	unset($panel);
 
 	usort($add_panels, function ($a, $b) {
-		return strnatcasecmp($a['name'], $b['name']);
+		return strnatcasecmp(html_escape($a['name']), html_escape($b['name']));
 	});
 
+	$addable = [];
+
+	foreach ($add_panels as $panel) {
+		if ($panel['panel_id'] == 'admin_alert') {
+			continue;
+		}
+
+		$uniqid = db_fetch_cell_prepared('SELECT id
+			FROM plugin_intropage_panel_data
+			WHERE user_id IN (0, ?)
+			AND panel_id = ?',
+			[$_SESSION['sess_user_id'], $panel['panel_id']]);
+
+		$addable[] = [
+			'panel_id' => $panel['panel_id'],
+			'name'     => $panel['name'],
+			'value'    => ($uniqid > 0) ? $uniqid : $panel['panel_id'],
+			'uniqid'   => $uniqid,
+			'allowed'  => is_panel_allowed($panel['panel_id']),
+			'enabled'  => is_panel_enabled($panel['panel_id']),
+		];
+	}
+
+	return $addable;
+}
+
+/**
+ * Renders the 'add panel' dropdown for a dashboard, listing panels not
+ * already present on it, disabling entries the user isn't permitted to
+ * view and omitting ones whose required plugin isn't enabled. Called
+ * while rendering the dashboard toolbar.
+ *
+ * @param int $dashboard_id The dashboard to list addable panels for.
+ *
+ * @return void
+ */
+function intropage_addpanel_select(int $dashboard_id): void {
 	// display always, even if it is empty
 	print "<select id='intropage_addpanel'>";
 	print '<option value="0">' . __('Panels ...', 'intropage') . '</option>';
 
-	if (cacti_sizeof($add_panels)) {
-		foreach ($add_panels as $panel) {
-			$uniqid = db_fetch_cell_prepared('SELECT id
-				FROM plugin_intropage_panel_data
-				WHERE user_id IN (0, ?)
-				AND panel_id = ?',
-				[$_SESSION['sess_user_id'], $panel['panel_id']]);
+	foreach (intropage_addable_panels($dashboard_id) as $panel) {
+		$name = html_escape($panel['name']);
 
-//			if ($panel['panel_id'] != 'maint' && $panel['panel_id'] != 'admin_alert') {
-			if ($panel['panel_id'] != 'admin_alert') {
-				$allowed = is_panel_allowed($panel['panel_id']);
-
-				$enabled = is_panel_enabled($panel['panel_id']);
-
-				if ($uniqid > 0) {
-					if ($allowed) {
-						if ($enabled) {
-							print "<option value='" . $uniqid . "'>" . $panel['name'] . '</option>';
-						}
-					} else {
-						print "<option value='addpanel_" . $uniqid . "' disabled='disabled'>" . __('%s (no permission)', $panel['name'], 'intropage') . '</option>';
-					}
-				} else {
-					if ($allowed) {
-						if ($enabled) {
-							print "<option value='" . $panel['panel_id'] . "'>" . $panel['name'] . '</option>';
-						}
-					} else {
-						print "<option value='addpanel_" . $uniqid . "' disabled='disabled'>" . __('%s (no permission)', $panel['name'], 'intropage') . '</option>';
-					}
-				}
-			}
+		if (!$panel['allowed']) {
+			print "<option value='addpanel_" . $panel['uniqid'] . "' disabled='disabled'>" . __('%s (no permission)', $name, 'intropage') . '</option>';
+		} elseif ($panel['enabled']) {
+			print "<option value='" . html_escape((string) $panel['value']) . "'>" . $name . '</option>';
 		}
 	}
+
 	print '</select>';
 	print '&nbsp; &nbsp;';
+}
+
+/**
+ * Builds the panel palette of a dashboard: a side drawer listing the panels
+ * the user may add (allowed and enabled, not yet on the dashboard), grouped
+ * by panel category and searchable. Each panel is a button that adds it on
+ * click or Enter and that can be dragged onto the dashboard. Returned on its
+ * own by intropage_action=palette so the dashboard can refresh it after a
+ * panel is added or removed.
+ *
+ * @param int $dashboard_id The dashboard to list addable panels for.
+ *
+ * @return string The <aside id='intropage_palette'> markup.
+ *
+ * @global array $registry The panel categories, filled by
+ *                         initialize_panel_library().
+ */
+function intropage_panel_palette(int $dashboard_id): string {
+	global $registry;
+
+	$library = initialize_panel_library();
+	$groups  = [];
+
+	foreach (intropage_addable_panels($dashboard_id) as $panel) {
+		if (!$panel['allowed'] || !$panel['enabled']) {
+			continue;
+		}
+
+		$class = (string) ($library[$panel['panel_id']]['class'] ?? '');
+		$label = (string) ($registry[$class]['name'] ?? ($class !== '' ? $class : __('Other Panels', 'intropage')));
+
+		$groups[$label][] = $panel + ['description' => (string) ($library[$panel['panel_id']]['description'] ?? '')];
+	}
+
+	uksort($groups, 'strnatcasecmp');
+
+	$html = "<aside id='intropage_palette' class='intropage_palette' aria-labelledby='intropage_palette_title' hidden='hidden'>" .
+		"<div class='intropage_palette_head'>" .
+		"<h2 id='intropage_palette_title'>" . __esc('Add Panels', 'intropage') . '</h2>' .
+		"<button type='button' class='intropage_palette_close' title='" . __esc('Close', 'intropage') . "' aria-label='" . __esc('Close', 'intropage') . "'><i class='fa fa-times'></i></button>" .
+		'</div>' .
+		"<input type='search' id='intropage_palette_search' class='intropage_palette_search' placeholder='" . __esc('Search panels', 'intropage') . "' aria-label='" . __esc('Search panels', 'intropage') . "'>" .
+		"<p class='intropage_palette_hint'>" . __esc('Click a panel or press Enter to add it, or drag it onto the dashboard.', 'intropage') . '</p>' .
+		"<div class='intropage_palette_groups'>";
+
+	foreach ($groups as $label => $panels) {
+		$html .= "<section class='intropage_palette_group'><h3>" . html_escape($label) . '</h3>';
+
+		foreach ($panels as $panel) {
+			$html .= "<button type='button' class='intropage_palette_item' draggable='true'" .
+				" data-panel='" . html_escape((string) $panel['value']) . "'" .
+				" data-search='" . html_escape(mb_strtolower($panel['name'] . ' ' . $panel['description'] . ' ' . $label)) . "'>" .
+				"<span class='intropage_palette_name'>" . html_escape($panel['name']) . '</span>' .
+				($panel['description'] !== '' ? "<span class='intropage_palette_desc'>" . html_escape($panel['description']) . '</span>' : '') .
+				'</button>';
+		}
+
+		$html .= '</section>';
+	}
+
+	$html .= '</div>' .
+		"<p class='intropage_palette_empty'" . (cacti_sizeof($groups) ? " hidden='hidden'" : '') . '>' . __esc('No panels to add', 'intropage') . '</p>' .
+		'</aside>';
+
+	return $html;
+}
+
+/**
+ * Builds the toolbar button that opens the panel palette.
+ *
+ * @return string The button markup.
+ */
+function intropage_panel_palette_button(): string {
+	return "<a href='#' class='pic' id='intropage_palette_open' role='button' aria-controls='intropage_palette' aria-expanded='false'" .
+		" title='" . __esc('Add panels from the Panel Library', 'intropage') . "'><i class='intro_glyph fa fa-th-large'></i></a>&nbsp; &nbsp;";
 }
 
 /**
