@@ -22,6 +22,13 @@
 * issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
 * issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
 * issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
+* issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
+* issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
+* issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
+* issue#528: Show every row of the 48 Hour Extreme Polling detail and count every poller in the Poller Information panel and detail
+* issue#528: Close the Host Alerts table once, and link the Analyze Cacti Log counts to clog.php under the Cacti URL path
+* issue#528: Replace the Top5 poll ratio 0.5/more choice, which had no yellow level, with 0.5 / 0.8 Yellow / Red
+* issue#528: Leave data sources without traffic in out of the Busiest traffic average and show each interface's peak utilization
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
 * security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
