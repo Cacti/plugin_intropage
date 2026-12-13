@@ -609,7 +609,7 @@ function intropage_poller_bottom(): void {
 		$command_string = 'php';
 	}
 
-	$extra_args = ' -q ' . $config['base_path'] . '/plugins/intropage/poller_intropage.php';
+	$extra_args = ' -q ' . cacti_escapeshellarg($config['base_path'] . '/plugins/intropage/poller_intropage.php');
 
 	exec_background($command_string, $extra_args);
 }

@@ -36,6 +36,11 @@
 * issue#522: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
 * issue#522: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
 * issue#522: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
+* security#525: Quote the poller script path passed to the background poller command
+* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
+* security#525: Read the panel order only from a list of panel_<id> items
+* issue#525: Treat a stored panel permission set that cannot be decoded as granting nothing, instead of raising a PHP warning
+* issue#525: Leave an existing placement as it is when the same panel is placed on a dashboard again, instead of failing on the primary key
 
 --- 5.0.1 ---
 
