@@ -167,7 +167,7 @@ msgstr ""
 msgid "Use shared dashboard"
 msgstr ""
 
-#: display.php
+#: display.php includes/functions.php
 msgid "Cannot use shared dashboard - dashboard limit reached."
 msgstr ""
 
@@ -302,6 +302,10 @@ msgstr ""
 
 #: includes/functions.php
 msgid "Dashboard has been added"
+msgstr ""
+
+#: includes/functions.php
+msgid "You can create up to 9 dashboards."
 msgstr ""
 
 #: includes/functions.php
