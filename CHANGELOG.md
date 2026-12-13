@@ -7,6 +7,7 @@
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
 * feature#518: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
+* feature#532: Add a Device filter beside the Site filter of a dashboard, listing only the devices the user may view within the chosen sites; the Top/Bottom 5 panels, Degraded Devices and the Site Map follow the dashboard's site and device, and other panels are unaffected
 * security#521: List the Last Threshold Events through Thold's own permission query, limited to the devices the user may see, and only for users holding the View Thresholds realm
 * security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
 * security#521: Read the Threshold, failed poll and host error trends of the panel user only
