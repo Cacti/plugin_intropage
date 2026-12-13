@@ -1113,6 +1113,15 @@ function command_degraded($panel, $user_id): void {
 			[$avail_yellow, $ping_yellow]);
 	}
 
+	if (!$simple && $allowed === false) {
+		// No visible device, or none in the dashboard's site and device context.
+		$panel['data'] = '<div class="cmdEmpty">' . __('No devices to show', 'intropage') . '</div>';
+
+		save_panel_result($panel, $user_id);
+
+		return;
+	}
+
 	if (!cacti_sizeof($hosts)) {
 		$panel['data'] = '<div class="cmdEmpty">' . __('All devices are within their alarm levels', 'intropage') . '</div>';
 

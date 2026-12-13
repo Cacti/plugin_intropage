@@ -100,7 +100,7 @@ function intropage_filter_select2_supported(): bool {
  *
  * @return array Map of site id => name.
  */
-function intropage_filter_site_options(int $user_id = 0, array $saved = []): array {
+function intropage_filter_site_options(int $user_id, array $saved = []): array {
 	$options = [0 => __('No Site', 'intropage')];
 
 	['simple' => $simple, 'allowed' => $allowed] = intropage_device_scope($user_id);
@@ -136,7 +136,7 @@ function intropage_filter_site_options(int $user_id = 0, array $saved = []): arr
  *
  * @return array Map of device id => description.
  */
-function intropage_filter_device_options(int $user_id = 0, array $saved = []): array {
+function intropage_filter_device_options(int $user_id, array $saved = []): array {
 	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id');
 
 	if (!$simple && $allowed === false) {
@@ -252,9 +252,9 @@ function intropage_context_hosts(array $vars): ?array {
 		return null;
 	}
 
-	$rows = db_fetch_assoc_prepared('SELECT id
+	$rows = db_fetch_assoc_prepared("SELECT id
 		FROM host
-		WHERE 1 = 1' . $where,
+		WHERE deleted = ''" . $where,
 		$params);
 
 	return array_map('intval', array_column($rows, 'id'));
@@ -592,7 +592,7 @@ function intropage_sorted_list(array $list): array {
  *
  * @return string The description (not HTML-escaped).
  */
-function intropage_filter_title(array $active, int $user_id = 0, int $dashboard_id = 0): string {
+function intropage_filter_title(array $active, int $user_id, int $dashboard_id): string {
 	$catalog = intropage_filter_catalog();
 	$parts   = [];
 

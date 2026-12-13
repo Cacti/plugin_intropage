@@ -750,7 +750,25 @@ function intropage_save_filter(name, value) {
 		name: name,
 		value: value,
 		__csrf_magic: csrfMagicToken
-	}).done(function() {
+	}).done(function(data) {
+		var reply;
+
+		try {
+			reply = intropage_parse_reply(data);
+		} catch (error) {
+			reply = null;
+		}
+
+		// A refused value (e.g. a device the user may not view) was not saved:
+		// show the saved selection again and leave the panels as they are.
+		if (!reply) {
+			intropage_refresh_filterbar().catch(function() {
+				intropage_reload_dashboard();
+			});
+
+			return;
+		}
+
 		var names = [name];
 
 		$('select.intropage_filter').each(function() {
@@ -760,7 +778,9 @@ function intropage_save_filter(name, value) {
 		});
 
 		if (names.length > 1) {
-			intropage_refresh_filterbar();
+			intropage_refresh_filterbar().catch(function() {
+				intropage_reload_dashboard();
+			});
 		}
 
 		$('#panel_container li.grid_item').filter(function() {

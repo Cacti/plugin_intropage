@@ -58,7 +58,8 @@ async function openDashboard(page, state) {
 			expect(request.method()).toBe('POST');
 			expect(fields.get('__csrf_magic')).toBe('token');
 			state.saves.push(fields.get('name') + '=' + fields.get('value'));
-			return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, value: fields.get('value') }) });
+			const body = state.refuse ? { success: false } : { success: true, value: fields.get('value') };
+			return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
 		}
 
 		if (action === 'filterbar') {
@@ -123,4 +124,20 @@ test('changing the site refreshes the device list and reloads only the context p
 	await expect.poll(() => state.saves).toEqual(['site=2', 'device=7']);
 	await expect.poll(() => [...state.reloads].sort()).toEqual(['2', '4']);
 	expect(state.filterbars).toBe(1);
+});
+
+test('a refused device shows the saved selection again and reloads no panel', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	const state = { refuse: true };
+
+	await openDashboard(page, state);
+
+	await page.locator('#intropage_filter_device').selectOption(['3']);
+
+	await expect.poll(() => state.saves).toEqual(['device=3']);
+	await expect.poll(() => state.filterbars).toBe(1);
+	await expect(page.locator('#intropage_filter_device option:checked')).toHaveText(['All Devices']);
+	await page.waitForTimeout(300);
+	expect(state.reloads).toEqual([]);
 });

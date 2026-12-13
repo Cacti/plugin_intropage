@@ -76,7 +76,7 @@ function ctx_router(string $kind, string $sql, array $params) {
 		}));
 	}
 
-	if ($has('WHERE 1 = 1') && $has('FROM host')) {
+	if ($has("WHERE deleted = ''") && $has('FROM host')) {
 		$GLOBALS['__ctx_params'][] = $params;
 
 		return $c['context'];
@@ -424,7 +424,7 @@ describe('built-in panels declaring the context', function () {
 		$sql                            = [];
 
 		$GLOBALS['__test_query'] = function ($kind, $query, $params) use (&$sql) {
-			if (strpos($query, 'WHERE 1 = 1') !== false) {
+			if (strpos($query, "WHERE deleted = ''") !== false && strpos($query, 'SELECT id') !== false) {
 				return [['id' => '3']];
 			}
 
@@ -442,5 +442,20 @@ describe('built-in panels declaring the context', function () {
 
 		expect($all)->toContain('AND id IN (3)')
 			->and($all)->toContain('AND h.id IN (3)');
+	});
+
+	it('says there is nothing to show when the context leaves no visible device', function () {
+		$GLOBALS['__test_query'] = function ($kind, $query, $params) {
+			$GLOBALS['__ctx_sql'][] = $query;
+
+			return (strpos($query, "WHERE deleted = ''") !== false) ? [['id' => '9']] : ($kind === 'cell' ? '' : []);
+		};
+
+		command_degraded(['id' => 7, 'data' => '', 'alarm' => 'grey', 'height' => 'double', 'refresh' => 300, 'vars' => ['device' => [9]]], 5);
+
+		$saved = array_values(array_filter($GLOBALS['__test_db_calls'], static fn ($c) => strpos($c['sql'], 'SET data = ?') !== false));
+
+		expect($saved[0]['params'][0])->toContain('No devices to show')
+			->and(implode("\n", $GLOBALS['__ctx_sql']))->not->toContain('availability_method != 0');
 	});
 });

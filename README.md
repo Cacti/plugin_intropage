@@ -619,8 +619,9 @@ jQuery UI MultiSelect without its check/uncheck-all header.
   option selects All Sites again.
 * **Device values** — `-1` (All Devices) means no filter, otherwise device ids.
   A device the user may not view is refused when saved, and a saved device the
-  user can no longer view, or one outside the chosen sites, is dropped before
-  the value is shown or passed to a panel. Changing the Site refreshes the
+  user can no longer view, or one outside the chosen sites, is left out when
+  the value is shown or passed to a panel (it stays saved, so choosing its
+  site again brings it back). Changing the Site refreshes the
   Device list and reloads the panels declaring either filter.
 * **Device scope** — a panel that declares the context narrows its host
   queries with `intropage_device_filter($user_id, $column, $panel['vars'] ?? [])`:
