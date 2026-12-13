@@ -47,10 +47,24 @@ it('logs a deprecation warning and does nothing when a panel is removed', functi
 it('removes every per-user record on user_remove', function () {
 	intropage_user_remove(42);
 
-	expect($GLOBALS['__test_db_calls'])->toHaveCount(4);
+	$calls = $GLOBALS['__test_db_calls'];
+	$tables = array_map(static function ($call) {
+		return preg_replace('/^DELETE FROM (\S+).*$/s', '$1', $call['sql']);
+	}, $calls);
 
-	foreach ($GLOBALS['__test_db_calls'] as $call) {
-		expect($call['params'])->toBe(array(42));
+	expect($tables)->toBe(array(
+		'plugin_intropage_panel_data',
+		'plugin_intropage_panel_dashboard',
+		'plugin_intropage_dashboard',
+		'plugin_intropage_trends',
+		'settings_user',
+		'plugin_intropage_user_auth',
+	));
+
+	foreach ($calls as $call) {
+		$expected = strpos($call['sql'], 'plugin_intropage_trends') !== false ? array('ar_displayed_42') : array(42);
+
+		expect($call['params'])->toBe($expected);
 	}
 });
 
