@@ -1287,7 +1287,8 @@ function intropage_start_edge_resize(handle, event) {
 		if (e.type === 'pointercancel') {
 			intropage_set_span($card, from.rows, from.span);
 		} else {
-			intropage_finish_edge_resize($card, from, size);
+			// the returned chain handles its own failure (it rolls the card back)
+			void intropage_finish_edge_resize($card, from, size);
 		}
 	}
 
