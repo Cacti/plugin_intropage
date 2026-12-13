@@ -108,7 +108,7 @@ for (const { theme, palette } of themes) {
 	test(`${name} panel grid steps down to one panel per row`, async ({ page }) => {
 		const grid = await loadTheme(page, theme, palette);
 
-		for (const width of [1600, 1280, 1024, 768, 640, 414, 375]) {
+		for (const width of [1600, 1280, 1201, 1200, 1024, 961, 960, 768, 761, 760, 640, 414, 375]) {
 			await page.setViewportSize({ width, height: 900 });
 
 			for (const { name: layout, className, columns } of layouts) {
