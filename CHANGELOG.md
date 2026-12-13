@@ -22,6 +22,16 @@
 * issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
 * issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
 * security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
+* issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
+* issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
+* issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
+* issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
+* issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
+* issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
+* issue#528: Show every row of the 48 Hour Extreme Polling detail and count every poller in the Poller Information panel and detail
+* issue#528: Close the Host Alerts table once, and link the Analyze Cacti Log counts to clog.php under the Cacti URL path
+* issue#528: Replace the Top5 poll ratio 0.5/more choice, which had no yellow level, with 0.5 / 0.8 Yellow / Red
+* issue#528: Leave data sources without traffic in out of the Busiest traffic average and show each interface's peak utilization
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
 * security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
@@ -32,6 +42,11 @@
 * issue#522: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
 * issue#522: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
 * issue#522: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
+* security#525: Quote the poller script path passed to the background poller command
+* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
+* security#525: Read the panel order only from a list of panel_<id> items
+* issue#525: Treat a stored panel permission set that cannot be decoded as granting nothing, instead of raising a PHP warning
+* issue#525: Leave an existing placement as it is when the same panel is placed on a dashboard again, instead of failing on the primary key
 
 --- 5.0.1 ---
 

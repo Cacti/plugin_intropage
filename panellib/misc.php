@@ -396,14 +396,14 @@ function webseer($panel, $user_id): void {
 		$panel['data'] .= __('Number of checks (all/disabled): ', 'intropage') . $all . ' / ' . $disa . '<br/>';
 		$panel['data'] .= __('Status (up/down): ', 'intropage') . $ok . ' / ' . $ko . '<br/><br/>';
 
-		$logs = db_fetch_assoc('SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
+		$logs = db_fetch_assoc("SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
 			UNIX_TIMESTAMP(pwul.lastcheck) AS secs
 			FROM plugin_webseer_urls_log AS pwul
 			INNER JOIN plugin_webseer_urls AS pwu
 			ON pwul.url_id = pwu.id
-			WHERE pwu.id = 1
+			WHERE pwu.enabled = 'on'
 			ORDER BY pwul.lastcheck DESC
-			LIMIT ' . ($lines - 4));
+			LIMIT " . ($lines - 4));
 
 		if (cacti_sizeof($logs) > 0) {
 			$panel['data'] .= '<table class="cactiTable">';
@@ -432,7 +432,7 @@ function webseer($panel, $user_id): void {
 					$panel['alarm'] = 'green';
 				}
 
-				$panel['data'] .= '<td class="rpad">' . $row['lastcheck'] . '</td>' .
+				$panel['data'] .= '<tr><td class="rpad">' . $row['lastcheck'] . '</td>' .
 					'<td class="rpad">' . html_escape($row['url']) . '</td>' .
 					'<td class="rpad"><span class="inpa_sq color_' . $color . '"></span>' . html_escape($row['http_code']) . ' (' . $text . ')</td></tr>';
 			}
@@ -465,14 +465,21 @@ function webseer_detail(): array {
 		'detail' => '',
 	];
 
-	$logs = db_fetch_assoc('SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
+	if (!api_plugin_is_enabled('webseer')) {
+		$panel['alarm']  = 'yellow';
+		$panel['detail'] = __('Plugin Webseer isn\'t installed or started', 'intropage');
+
+		return $panel;
+	}
+
+	$logs = db_fetch_assoc("SELECT pwul.lastcheck, pwul.result, pwul.http_code, pwul.error, pwu.url,
 		UNIX_TIMESTAMP(pwul.lastcheck) AS secs
 		FROM plugin_webseer_urls_log AS pwul
 		INNER JOIN plugin_webseer_urls AS pwu
 		ON pwul.url_id=pwu.id
-		WHERE pwu.id = 1
+		WHERE pwu.enabled = 'on'
 		ORDER BY pwul.lastcheck DESC
-		LIMIT 40');
+		LIMIT 40");
 
 	$panel['detail'] = '<table class="cactiTable"><tr class="tableHeader">';
 
@@ -551,7 +558,7 @@ function servcheck($panel, $user_id): void {
 
 		// servcheck < 0.3 uses another name
 		$dncolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-			WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
+			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
 
 		if (!$dncolumn) {
 			$dncolumn = 'name';
@@ -559,20 +566,24 @@ function servcheck($panel, $user_id): void {
 
 		// servcheck < 0.4 uses another name
 		$lchcolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-			WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
+			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
 
 		if (!$lchcolumn) {
 			$lchcolumn = 'lastcheck';
 		}
 
-		$tests = db_fetch_assoc('SELECT ' . $dncolumn . ' as name, type, id, ' . $lchcolumn . ' FROM plugin_servcheck_test');
+		// The latest result of each enabled test; a test that never ran has none
+		$tests = db_fetch_assoc("SELECT pst.id,
+			(SELECT psl.result FROM plugin_servcheck_log AS psl WHERE psl.test_id = pst.id ORDER BY psl.id DESC LIMIT 1) AS result
+			FROM plugin_servcheck_test AS pst
+			WHERE pst.enabled = 'on'");
 
 		foreach ($tests as $test) {
-			$state = db_fetch_cell_prepared('SELECT result FROM plugin_servcheck_log
-				WHERE test_id = ? ORDER BY id DESC LIMIT 1',
-				[$test['id']]);
+			if ($test['result'] === null) {
+				continue;
+			}
 
-			if ($state == 'ok') {
+			if ($test['result'] == 'ok') {
 				$ok++;
 			} else {
 				$ko++;
@@ -622,7 +633,7 @@ function servcheck($panel, $user_id): void {
 					$panel['alarm'] = 'green';
 				}
 
-				$panel['data'] .= '<td class="rpad">' . $row['lastcheck'] . '</td>' .
+				$panel['data'] .= '<tr><td class="rpad">' . $row['lastcheck'] . '</td>' .
 					'<td class="rpad">' . html_escape($row['name']) . '</td>' .
 					'<td class="rpad">' . html_escape($row['type']) . '</td>' .
 					'<td class="rpad"><span class="inpa_sq color_' . $color . '"></span>' . html_escape($row['result']) . '</td></tr>';
@@ -656,9 +667,16 @@ function servcheck_detail(): array {
 		'detail' => '',
 	];
 
+	if (!api_plugin_is_enabled('servcheck')) {
+		$panel['alarm']  = 'yellow';
+		$panel['detail'] = __('Plugin Servcheck isn\'t installed or started', 'intropage');
+
+		return $panel;
+	}
+
 	// servcheck < 0.3 uses another name
 	$dncolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-	WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
+	WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'display_name'");
 
 	if (!$dncolumn) {
 		$dncolumn = 'name';
@@ -666,7 +684,7 @@ function servcheck_detail(): array {
 
 	// servcheck < 0.4 uses another name
 	$lchcolumn = db_fetch_cell("SELECT COLUMN_NAME FROM information_schema.columns
-		WHERE TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plugin_servcheck_test' AND COLUMN_NAME = 'last_check'");
 
 	if (!$lchcolumn) {
 		$lchcolumn = 'lastcheck';

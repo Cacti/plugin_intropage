@@ -893,7 +893,7 @@ msgid "0.2 / 0.4 Yellow / Red"
 msgstr ""
 
 #: includes/variables.php
-msgid "0.5 / 0.5++ Yellow / Red"
+msgid "0.5 / 0.8 Yellow / Red"
 msgstr ""
 
 #: includes/variables.php

@@ -154,7 +154,7 @@ if (!function_exists('db_table_exists')) {
 }
 if (!function_exists('db_index_exists')) {
 	function db_index_exists($t, $i) {
-		return false;
+		return !empty($GLOBALS['__test_indexes']["$t.$i"]);
 	}
 }
 if (!function_exists('db_column_exists')) {
@@ -169,6 +169,8 @@ if (!function_exists('api_plugin_db_add_column')) {
 }
 if (!function_exists('api_plugin_db_table_create')) {
 	function api_plugin_db_table_create($p, $t, $d) {
+		$GLOBALS['__test_created_tables'][$t] = $d;
+
 		return true;
 	}
 }
@@ -235,6 +237,7 @@ if (!function_exists('read_config_option')) {
 }
 if (!function_exists('set_config_option')) {
 	function set_config_option($n, $v) {
+		$GLOBALS['__test_config'][$n] = $v;
 	}
 }
 if (!function_exists('html_escape')) {

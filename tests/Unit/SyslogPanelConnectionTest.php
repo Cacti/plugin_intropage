@@ -35,6 +35,8 @@ if (!function_exists('syslog_connect')) {
 
 if (!function_exists('syslog_db_fetch_cell')) {
 	function syslog_db_fetch_cell($sql) {
+		$GLOBALS['__test_syslog_sql'][] = $sql;
+
 		return 0;
 	}
 }
@@ -162,4 +164,19 @@ it('returns an empty devices detail when the database is unavailable', function 
 	expect($detail)->toBeArray()
 		->and($detail['detail'])->toBe('')
 		->and(implode("\n", $GLOBALS['__test_cacti_log']))->toContain('could not open the Syslog database connection');
+});
+
+it('reads the Syslog table sizes from the Syslog database only', function () {
+	$GLOBALS['__test_syslog_connect_ok'] = true;
+	$GLOBALS['__test_syslog_sql']        = [];
+
+	plugin_syslog_trend();
+
+	expect($GLOBALS['__test_syslog_sql'])->toHaveCount(2);
+
+	foreach ($GLOBALS['__test_syslog_sql'] as $sql) {
+		expect($sql)->toContain('WHERE TABLE_SCHEMA = DATABASE()');
+	}
+
+	unset($GLOBALS['__test_syslog_sql']);
 });
