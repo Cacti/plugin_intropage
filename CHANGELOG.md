@@ -10,6 +10,14 @@
 * security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
 * security#521: Read the Threshold, failed poll and host error trends of the panel user only
 * issue#521: Sum host errors by host_id for the Extreme polling trend; the query used a column host_errors does not have
+* security#523: Check MacTrack and the MacTrack realms in the MacTrack Sites detail view, as the panel does
+* security#523: List only the enabled devices the user may see in the Analyze Tree, Graphs, Hosts duplicate hostname and description lists, and link each device to its own edit page
+* security#523: Escape the configured NTP and DNS servers in the NTP/DNS panel and the system name in the Info panel, and pass the Spine path through cacti_escapeshellcmd()
+* issue#524: Colour the Host Alerts panel by its most severe row and list down, falling, recovering and up hosts in that order
+* issue#524: Cut device names by character in the Host Alerts and Top5 panels so multibyte names are no longer shown empty
+* issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
+* issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
+* issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
 * security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time

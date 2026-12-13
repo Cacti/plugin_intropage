@@ -490,7 +490,14 @@ function graph_host_detail(): array {
 
 	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = intropage_device_filter($_SESSION['sess_user_id'], 'AND id');
 
-	$h_all = db_fetch_cell("SELECT COUNT(id) FROM host WHERE $q_host_cond");
+	if (!$simple_perms && $allowed_devices === false) {
+		$panel['alarm']  = 'grey';
+		$panel['detail'] = __('You don\'t have permissions to any hosts', 'intropage');
+
+		return $panel;
+	}
+
+	$h_all = db_fetch_cell("SELECT COUNT(id) FROM host WHERE 1 = 1 $q_host_cond");
 
 	$h_up = db_fetch_cell("SELECT COUNT(id)
 		FROM host
