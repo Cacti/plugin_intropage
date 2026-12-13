@@ -189,7 +189,16 @@ function alert_host($panel, $user_id): void {
 		$i = 0;
 
 		if (cacti_sizeof($result)) {
+			$more = false;
+
 			foreach ($result as $line) {
+				// Rows are ordered most severe first; the rest are in the detail view
+				if ($i >= $lines) {
+					$more = true;
+
+					break;
+				}
+
 				if ($console_access) {
 					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
 				} else {
@@ -225,16 +234,13 @@ function alert_host($panel, $user_id): void {
 				$panel['data'] .= $row;
 
 				$i++;
-
-				if ($i > $lines) {
-					$panel['data'] .= '</table>';
-					$panel['data'] .= '<br/>' . __('More records, use detail window', 'intropage');
-
-					break;
-				}
 			}
 
 			$panel['data'] .= '</table>';
+
+			if ($more) {
+				$panel['data'] .= '<br/>' . __('More records, use detail window', 'intropage');
+			}
 		} else {
 			$panel['data'] = __('Waiting for data', 'intropage');
 		}
@@ -360,13 +366,6 @@ function alert_host_detail(): array {
 				$panel['detail'] .= $row;
 
 				$i++;
-
-				if ($i > $lines) {
-					$panel['detail'] .= '</table>';
-					$panel['detail'] .= '<br/>' . __('More records, use detail window', 'intropage');
-
-					break;
-				}
 			}
 
 			$panel['detail'] .= '</table>';
