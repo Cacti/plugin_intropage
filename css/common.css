@@ -97,6 +97,39 @@
 	min-height: 0;
 }
 
+/*
+ * Breakpoints, stepped like the card dashboards of the other plugins. Wide
+ * screens keep the dashboard's column count (3, 4 or 6); narrower screens drop
+ * to 3, then 2 columns, and phones show one panel per row. Only the column
+ * tracks and spans change: each panel keeps its row span, so panels of
+ * different heights pack the same way at every width. In one column every
+ * panel spans the single track, so a half-width span never adds an implicit
+ * column. A full-width panel spans 1/-1, every track there is, at any width.
+ *
+ * :where() keeps the first step as specific as the narrower ones after it, so
+ * source order decides. The media queries are nested in their rules (CSS
+ * nesting); a browser without nesting skips them and keeps the wide layout.
+ */
+#panel_container:where(.container_col_4, .container_col_6) {
+	@media screen and (max-width: 1200px) {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+#panel_container {
+	@media screen and (max-width: 960px) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	@media screen and (max-width: 760px) {
+		grid-template-columns: minmax(0, 1fr);
+
+		& > .grid_item {
+			grid-column: 1/-1;
+		}
+	}
+}
+
 .grid_item {
 	padding: 0;
 	margin-right: 5px;
@@ -316,43 +349,6 @@
 .half-panel {
 	min-width: 580px;
 	width: calc(50% - 1em);
-}
-
-/* Tablets in Portrait mode */
-@media screen and (max-width: 640px) {
-	.quarter-panel {
-		min-width: calc(50% - 1em);
-		width: calc(50% - 1em);
-	}
-
-	.third-panel {
-		min-width: calc(75% - 1em);
-		width: calc(75% - 1em);
-	}
-
-	.half-panel {
-		min-width: calc(100% - 1em);
-		width: calc(100% - 1em);
-		overflow-x: auto;
-	}
-}
-
-/* iPhone and other devices in Portrait mode */
-@media screen and (max-width: 420px) {
-	.quarter-panel {
-		min-width: calc(100% - 1em);
-		width: calc(100% - 1em);
-	}
-
-	.third-panel {
-		min-width: calc(100% - 1em);
-		width: calc(100% - 1em);
-	}
-
-	.half-panel {
-		min-width: calc(100% - 1em);
-		width: calc(100% - 1em);
-	}
 }
 
 .panel_data h4 {

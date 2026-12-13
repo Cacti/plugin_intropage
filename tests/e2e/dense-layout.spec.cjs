@@ -55,7 +55,7 @@ for (const { theme, palette } of themes) {
 	const name = theme + (palette ? '-' + palette : '');
 
 	test(`${name} dense layout lines panels up and full-width panels span the row`, async ({ page }, info) => {
-		await page.setViewportSize({ width: 1140, height: 1200 });
+		await page.setViewportSize({ width: 1280, height: 1200 });
 		await loadTheme(page, theme, palette);
 		if (palette) await expect(page.locator('body')).toHaveCSS('opacity', '1');
 
