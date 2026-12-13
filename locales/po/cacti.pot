@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-12-12 22:40+0000\n"
+"POT-Creation-Date: 2026-12-13 02:08+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Cacti Developers <developers@cacti.net>>\n"
 "Language-Team: Cacti Developers <developers@cacti.net>\n"
@@ -273,6 +273,14 @@ msgstr ""
 
 #: includes/filters.php
 msgid "No Site"
+msgstr ""
+
+#: includes/filters.php panellib/command.php panellib/syslog.php
+msgid "Device"
+msgstr ""
+
+#: includes/filters.php
+msgid "All Devices"
 msgstr ""
 
 #: includes/filters.php
@@ -1920,11 +1928,11 @@ msgid "No sites with visible devices"
 msgstr ""
 
 #: panellib/command.php
-msgid "All devices are within their alarm levels"
+msgid "No devices to show"
 msgstr ""
 
-#: panellib/command.php panellib/syslog.php
-msgid "Device"
+#: panellib/command.php
+msgid "All devices are within their alarm levels"
 msgstr ""
 
 #: panellib/command.php panellib/top5.php

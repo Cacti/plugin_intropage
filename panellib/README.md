@@ -69,7 +69,7 @@ function example_panel($panel, $user_id): void {
 }
 ```
 
-All the keys are used; a panel without 'class', 'refresh' or 'trefresh' is
+All the keys except request_vars are used; a panel without 'class', 'refresh' or 'trefresh' is
 stored with empty values, PHP warns, and showing it fails.
 
 | Key | Meaning |
@@ -89,6 +89,7 @@ stored with empty values, PHP warns, and showing it fails.
 | update_func | Name of the function that gathers the data |
 | details_func | Name of the function for the detail window, or false |
 | trends_func | Name of the function that records trend values, or false |
+| request_vars | Optional. The dashboard filters the panel takes, in the format of the registration API's `request_vars` (see the top-level `README.md`). A panel declaring `site` and `device` follows the dashboard's Site and Device context and passes `$panel['vars']` to `intropage_device_filter()` |
 
 The panel level can be either PANEL_SYSTEM, or PANEL_USER.  A system panel will
 be the same for every user (include height and height_fixed parameter),

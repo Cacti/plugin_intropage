@@ -736,7 +736,10 @@ function intropage_init_filters() {
 	});
 }
 // Save a dashboard filter value, then reload the panels on this dashboard that
-// declare the filter so they render for the new selection.
+// declare the filter so they render for the new selection. A filter whose
+// options follow this one (the Device list follows the Site) is refreshed
+// from the server, and the panels declaring it reload as well, since a device
+// outside the new site no longer applies.
 function intropage_save_filter(name, value) {
 	var url = urlPath + 'plugins/intropage/intropage.php';
 
@@ -747,9 +750,45 @@ function intropage_save_filter(name, value) {
 		name: name,
 		value: value,
 		__csrf_magic: csrfMagicToken
-	}).done(function() {
+	}).done(function(data) {
+		var reply;
+
+		try {
+			reply = intropage_parse_reply(data);
+		} catch (error) {
+			reply = null;
+		}
+
+		// A refused value (e.g. a device the user may not view) was not saved:
+		// show the saved selection again and leave the panels as they are.
+		if (!reply) {
+			intropage_refresh_filterbar().catch(function() {
+				intropage_reload_dashboard();
+			});
+
+			return;
+		}
+
+		var names = [name];
+
+		$('select.intropage_filter').each(function() {
+			if (String($(this).data('depends') || '') === name) {
+				names.push(String($(this).data('filter')));
+			}
+		});
+
+		if (names.length > 1) {
+			intropage_refresh_filterbar().catch(function() {
+				intropage_reload_dashboard();
+			});
+		}
+
 		$('#panel_container li.grid_item').filter(function() {
-			return String($(this).attr('data-filters') || '').split(',').indexOf(name) !== -1;
+			var declared = String($(this).attr('data-filters') || '').split(',');
+
+			return names.some(function(filter) {
+				return declared.indexOf(filter) !== -1;
+			});
 		}).each(function() {
 			var panel_id = $(this).attr('id').split('_').pop();
 

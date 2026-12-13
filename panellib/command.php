@@ -102,7 +102,9 @@ function register_command(): array {
 			'width'        => 'half-panel',
 			'height'       => 'double',
 			'height_fixed' => false,
-			'update_func'  => 'command_site_map'
+			'update_func'  => 'command_site_map',
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		]),
 		'command_degraded' => array_merge($kpi, [
 			'name'         => __('Degraded Devices', 'intropage'),
@@ -110,7 +112,9 @@ function register_command(): array {
 			'priority'     => 94,
 			'height'       => 'double',
 			'height_fixed' => false,
-			'update_func'  => 'command_degraded'
+			'update_func'  => 'command_degraded',
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		]),
 		'command_collectors' => array_merge($kpi, [
 			'name'         => __('Data Collector Status', 'intropage'),
@@ -929,7 +933,7 @@ function command_site_map($panel, $user_id): void {
 	$user_id        = (int) $user_id;
 	$panel['alarm'] = 'grey';
 
-	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND h.id');
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND h.id', $panel['vars'] ?? []);
 
 	$sites = [];
 
@@ -1084,7 +1088,7 @@ function command_degraded($panel, $user_id): void {
 	[$ping_red, $ping_yellow]   = command_alarm_levels('intropage_alert_worst_ping', '20/10');
 	[$avail_yellow, $avail_red] = command_alarm_levels('intropage_alert_worst_availability', '99/95');
 
-	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id');
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id', $panel['vars'] ?? []);
 
 	$hosts = [];
 
@@ -1101,6 +1105,15 @@ function command_degraded($panel, $user_id): void {
 			ORDER BY FIELD(status, 1, 2) = 0, status, availability ASC, cur_time - avg_time DESC
 			LIMIT " . (int) $lines,
 			[$avail_yellow, $ping_yellow]);
+	}
+
+	if (!$simple && $allowed === false) {
+		// No visible device, or none in the dashboard's site and device context.
+		$panel['data'] = '<div class="cmdEmpty">' . __('No devices to show', 'intropage') . '</div>';
+
+		save_panel_result($panel, $user_id);
+
+		return;
 	}
 
 	if (!cacti_sizeof($hosts)) {

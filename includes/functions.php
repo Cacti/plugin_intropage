@@ -107,14 +107,31 @@ function intropage_device_scope($user_id): array {
  * for a restricted user and an empty string when the user sees every device or
  * has no visible devices (callers check 'allowed' before running the query).
  *
+ * A panel that declares the dashboard context (the 'site' and 'device'
+ * filters, see includes/filters.php) passes its $panel['vars']; the scope is
+ * then narrowed to the chosen site and devices that the user may also see,
+ * and 'allowed' is false when none is left.
+ *
  * @param int|string $user_id Cacti user id whose permissions to resolve.
  * @param string     $column  Column expression with any leading keyword,
  *                            for example "AND host.id" or "WHERE id".
+ * @param array      $vars    The panel's dashboard filter values; empty for
+ *                            no context.
  *
  * @return array{simple: bool, allowed: string|false, cond: string}
  */
-function intropage_device_filter($user_id, string $column): array {
-	$scope = intropage_device_scope($user_id);
+function intropage_device_filter($user_id, string $column, array $vars = []): array {
+	$scope   = intropage_device_scope($user_id);
+	$context = cacti_sizeof($vars) ? intropage_context_hosts($vars) : null;
+
+	if ($context !== null) {
+		if (!$scope['simple']) {
+			$visible = $scope['allowed'] === false ? [] : array_map('intval', explode(',', $scope['allowed']));
+			$context = array_values(array_intersect($context, $visible));
+		}
+
+		$scope = ['simple' => false, 'allowed' => cacti_sizeof($context) ? implode(',', $context) : false];
+	}
 
 	$scope['cond'] = $scope['simple'] ? '' : $column . ' IN (' . $scope['allowed'] . ')';
 

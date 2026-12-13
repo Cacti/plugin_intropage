@@ -212,8 +212,8 @@ describe('numeric_list request variables', function () {
 
 describe('filter catalog', function () {
 	it('lists No Site first and then the sites ordered by name', function () {
-		expect(intropage_filter_site_options())->toBe([0 => 'No Site', 4 => 'Brno', 2 => 'Prague']);
-		expect(array_keys(intropage_filter_catalog()))->toBe(['site']);
+		expect(intropage_filter_site_options(0))->toBe([0 => 'No Site', 4 => 'Brno', 2 => 'Prague']);
+		expect(array_keys(intropage_filter_catalog()))->toBe(['site', 'device']);
 	});
 
 	it('shows a filter only on dashboards holding a panel that declares it', function () {
@@ -435,7 +435,7 @@ describe('passing filter values to panels', function () {
 	});
 
 	it('names a site that no longer exists by its id', function () {
-		expect(intropage_filter_title(['site' => [9]]))->toBe('Filtered by Site: #9');
+		expect(intropage_filter_title(['site' => [9]], 7, 1))->toBe('Filtered by Site: #9');
 	});
 
 	it('reuses the stored result only at the declared default', function () {

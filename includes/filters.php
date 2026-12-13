@@ -33,6 +33,13 @@
  * update function as $panel['vars'][<name>]. A panel rendered with a value
  * other than the default is rendered transiently: its result is returned to
  * the browser but not stored, so the shared stored result stays unfiltered.
+ *
+ * The Site and Device filters together are the dashboard's context: a panel
+ * that declares 'site' and 'device' (built-in panels declare them in their
+ * panellib definition) passes $panel['vars'] to intropage_device_filter(),
+ * which narrows its device scope to the chosen site and devices. The Device
+ * list holds only devices the user may view, within the chosen site, and a
+ * saved device the user can no longer view is dropped before it is used.
  */
 
 /**
@@ -42,6 +49,9 @@
  * of the first option (value -1, no filter), the 'default' value meaning "no
  * filter", an 'options' callback returning value => label and, optionally,
  * the 'zero' text of option 0 (shown as the summary when only 0 is selected).
+ * The callback is called with the user id and the user's saved filters of
+ * the dashboard. A 'scoped' filter only accepts and uses values its options
+ * offer the user; 'depends' names a filter whose value changes its options.
  *
  * @return array Map of filter name => filter definition.
  */
@@ -53,6 +63,14 @@ function intropage_filter_catalog(): array {
 			'zero'    => __('No Site', 'intropage'),
 			'default' => '-1',
 			'options' => 'intropage_filter_site_options',
+		],
+		'device' => [
+			'label'   => __('Device', 'intropage'),
+			'all'     => __('All Devices', 'intropage'),
+			'default' => '-1',
+			'options' => 'intropage_filter_device_options',
+			'scoped'  => true,
+			'depends' => 'site',
 		],
 	];
 }
@@ -73,23 +91,188 @@ function intropage_filter_select2_supported(): bool {
 }
 
 /**
- * Returns the options of the Site filter: "No Site" (0) first, then every
- * Cacti site ordered by name.
+ * Returns the options of the Site filter: "No Site" (0) first, then the Cacti
+ * sites ordered by name. A user without simple device permissions is offered
+ * only the sites that hold a device the user may view.
+ *
+ * @param int   $user_id The user the options are for.
+ * @param array $saved   The user's saved filters of the dashboard (unused).
  *
  * @return array Map of site id => name.
  */
-function intropage_filter_site_options(): array {
+function intropage_filter_site_options(int $user_id, array $saved = []): array {
 	$options = [0 => __('No Site', 'intropage')];
 
-	$sites = db_fetch_assoc('SELECT id, name
-		FROM sites
-		ORDER BY name');
+	['simple' => $simple, 'allowed' => $allowed] = intropage_device_scope($user_id);
+
+	if ($simple) {
+		$sites = db_fetch_assoc('SELECT id, name
+			FROM sites
+			ORDER BY name');
+	} elseif ($allowed !== false) {
+		$sites = db_fetch_assoc('SELECT id, name
+			FROM sites
+			WHERE id IN (SELECT site_id FROM host WHERE id IN (' . $allowed . '))
+			ORDER BY name');
+	} else {
+		$sites = [];
+	}
 
 	foreach ($sites as $site) {
 		$options[(int) $site['id']] = (string) $site['name'];
 	}
 
 	return $options;
+}
+
+/**
+ * Returns the options of the Device filter: the devices the user may view,
+ * limited to the saved Site selection when one is saved, ordered by
+ * description.
+ *
+ * @param int   $user_id The user the options are for.
+ * @param array $saved   The user's saved filters of the dashboard, as
+ *                       returned by intropage_get_dashboard_filters().
+ *
+ * @return array Map of device id => description.
+ */
+function intropage_filter_device_options(int $user_id, array $saved = []): array {
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id');
+
+	if (!$simple && $allowed === false) {
+		return [];
+	}
+
+	$sites  = $saved['site'] ?? [-1];
+	$where  = '';
+	$params = [];
+
+	if (cacti_sizeof($sites) && !in_array(-1, $sites, true)) {
+		$where  = ' AND site_id IN (' . implode(',', array_fill(0, cacti_sizeof($sites), '?')) . ')';
+		$params = $sites;
+	}
+
+	$devices = db_fetch_assoc_prepared("SELECT id, description
+		FROM host
+		WHERE deleted = ''
+		$where
+		$cond
+		ORDER BY description",
+		$params);
+
+	$options = [];
+
+	foreach ($devices as $device) {
+		$options[(int) $device['id']] = (string) $device['description'];
+	}
+
+	return $options;
+}
+
+/**
+ * Returns (and request-caches) the options of a catalog filter for a user's
+ * dashboard.
+ *
+ * @param string $name         The filter name.
+ * @param int    $user_id      The user owning the dashboard.
+ * @param int    $dashboard_id The dashboard.
+ *
+ * @return array Map of value => label.
+ */
+function intropage_filter_options(string $name, int $user_id, int $dashboard_id): array {
+	$key = $name . ':' . $user_id . ':' . $dashboard_id;
+
+	if (!isset($GLOBALS['intropage_filter_options'][$key])) {
+		$catalog = intropage_filter_catalog();
+
+		$GLOBALS['intropage_filter_options'][$key] = call_user_func($catalog[$name]['options'], $user_id, intropage_get_dashboard_filters($user_id, $dashboard_id));
+	}
+
+	return $GLOBALS['intropage_filter_options'][$key];
+}
+
+/**
+ * Returns the filter values of a user's dashboard that apply now: the saved
+ * values, with the values of a scoped filter (such as Device) the user is no
+ * longer offered dropped, and the filter reset to -1 (no filter) when none is
+ * left. A device the user lost access to, or one outside the chosen site, is
+ * so never passed to a panel.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return array Map of filter name => list of integers.
+ */
+function intropage_effective_dashboard_filters(int $user_id, int $dashboard_id): array {
+	$filters = intropage_get_dashboard_filters($user_id, $dashboard_id);
+
+	foreach (intropage_filter_catalog() as $name => $filter) {
+		if (empty($filter['scoped']) || !isset($filters[$name]) || in_array(-1, $filters[$name], true)) {
+			continue;
+		}
+
+		$options = intropage_filter_options($name, $user_id, $dashboard_id);
+		$kept    = array_values(array_filter($filters[$name], function ($value) use ($options) {
+			return isset($options[$value]);
+		}));
+
+		$filters[$name] = cacti_sizeof($kept) ? $kept : [-1];
+	}
+
+	return $filters;
+}
+
+/**
+ * Returns the request_vars a panel definition declares to follow the
+ * dashboard's Site and Device filters. A panel that declares them is
+ * reloaded when either filter changes and receives both in $panel['vars'],
+ * to pass to intropage_device_filter().
+ *
+ * @return array The 'site' and 'device' request variable declarations.
+ */
+function intropage_context_request_vars(): array {
+	return [
+		['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
+		['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
+	];
+}
+
+/**
+ * Returns the ids of the devices a panel's context variables select: the
+ * devices at the chosen sites and among the chosen devices, or null when
+ * neither 'site' nor 'device' narrows the context (absent, empty or -1).
+ * Permissions are not applied here; see intropage_device_filter().
+ *
+ * @param array $vars The panel's variables ($panel['vars']); each value a
+ *                    list of integers or a comma separated string.
+ *
+ * @return array<int>|null The device ids, or null when nothing is chosen.
+ */
+function intropage_context_hosts(array $vars): ?array {
+	$where  = '';
+	$params = [];
+
+	foreach (['site' => 'site_id', 'device' => 'id'] as $name => $column) {
+		$list = isset($vars[$name]) ? intropage_parse_numeric_list($vars[$name]) : null;
+
+		if (!cacti_sizeof($list) || in_array(-1, $list, true)) {
+			continue;
+		}
+
+		$where .= ' AND ' . $column . ' IN (' . implode(',', array_fill(0, cacti_sizeof($list), '?')) . ')';
+		$params = array_merge($params, $list);
+	}
+
+	if ($where === '') {
+		return null;
+	}
+
+	$rows = db_fetch_assoc_prepared("SELECT id
+		FROM host
+		WHERE deleted = ''" . $where,
+		$params);
+
+	return array_map('intval', array_column($rows, 'id'));
 }
 
 /**
@@ -112,7 +295,7 @@ function intropage_filters_available(): bool {
  * @return void
  */
 function intropage_filter_reset_cache(): void {
-	unset($GLOBALS['intropage_filters_available'], $GLOBALS['intropage_dashboard_filters']);
+	unset($GLOBALS['intropage_filters_available'], $GLOBALS['intropage_dashboard_filters'], $GLOBALS['intropage_filter_options']);
 }
 
 /**
@@ -181,6 +364,15 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 
 	if (!cacti_sizeof($list) || in_array(-1, $list, true)) {
 		$list = [-1];
+	} elseif (!empty($catalog[$name]['scoped'])) {
+		// Only values the user is offered, e.g. devices the user may view.
+		$options = intropage_filter_options($name, $user_id, $dashboard_id);
+
+		foreach ($list as $value) {
+			if (!isset($options[$value])) {
+				return false;
+			}
+		}
 	}
 
 	db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
@@ -189,7 +381,7 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 		ON DUPLICATE KEY UPDATE value = VALUES(value)',
 		[$user_id, $dashboard_id, $name, implode(',', $list)]);
 
-	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id]);
+	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id], $GLOBALS['intropage_filter_options']);
 
 	return $list;
 }
@@ -219,7 +411,7 @@ function intropage_delete_dashboard_filters(int $user_id, int $dashboard_id = 0)
 			[$user_id]);
 	}
 
-	unset($GLOBALS['intropage_dashboard_filters']);
+	unset($GLOBALS['intropage_dashboard_filters'], $GLOBALS['intropage_filter_options']);
 }
 
 /**
@@ -358,7 +550,7 @@ function intropage_panel_filter_state(string $panel_id, int $user_id, int $dashb
 	}
 
 	$catalog = intropage_filter_catalog();
-	$saved   = intropage_get_dashboard_filters($user_id, $dashboard_id);
+	$saved   = intropage_effective_dashboard_filters($user_id, $dashboard_id);
 	$active  = [];
 
 	foreach ($declared as $var) {
@@ -385,7 +577,7 @@ function intropage_panel_filter_state(string $panel_id, int $user_id, int $dashb
 
 	if (cacti_sizeof($active)) {
 		$state['active'] = true;
-		$state['title']  = intropage_filter_title($active);
+		$state['title']  = intropage_filter_title($active, $user_id, $dashboard_id);
 	}
 
 	return $state;
@@ -409,16 +601,18 @@ function intropage_sorted_list(array $list): array {
  * Describes active filters for the filtered indicator's tooltip, e.g.
  * "Filtered by Site: No Site, Prague".
  *
- * @param array $active Map of filter name => list of selected values.
+ * @param array $active       Map of filter name => list of selected values.
+ * @param int   $user_id      The user owning the dashboard.
+ * @param int   $dashboard_id The dashboard.
  *
  * @return string The description (not HTML-escaped).
  */
-function intropage_filter_title(array $active): string {
+function intropage_filter_title(array $active, int $user_id, int $dashboard_id): string {
 	$catalog = intropage_filter_catalog();
 	$parts   = [];
 
 	foreach ($active as $name => $values) {
-		$options = [-1 => $catalog[$name]['all']] + call_user_func($catalog[$name]['options']);
+		$options = [-1 => $catalog[$name]['all']] + intropage_filter_options($name, $user_id, $dashboard_id);
 		$labels  = [];
 
 		foreach ($values as $value) {
@@ -453,7 +647,7 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 	}
 
 	$catalog = intropage_filter_catalog();
-	$saved   = intropage_get_dashboard_filters($user_id, $dashboard_id);
+	$saved   = intropage_effective_dashboard_filters($user_id, $dashboard_id);
 	$select2 = intropage_filter_select2_supported();
 	$html    = '';
 
@@ -470,6 +664,10 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 			" title='" . html_escape($filter['label']) . "'" .
 			" aria-label='" . html_escape($filter['label']) . "'";
 
+		if (isset($filter['depends'])) {
+			$html .= " data-depends='" . html_escape($filter['depends']) . "'";
+		}
+
 		if ($select2) {
 			$html .= " data-select-all-value='-1'" .
 				" data-select-all-text='" . html_escape($filter['all']) . "'" .
@@ -485,7 +683,7 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
 
 		$html .= '>';
 
-		$options = [-1 => $filter['all']] + call_user_func($filter['options']);
+		$options = [-1 => $filter['all']] + intropage_filter_options($name, $user_id, $dashboard_id);
 
 		// Keep saved values whose option is gone (e.g. a deleted site) as
 		// selected placeholders, so the control shows the filter that applies
