@@ -223,6 +223,21 @@ function intropage_effective_dashboard_filters(int $user_id, int $dashboard_id):
 }
 
 /**
+ * Returns the request_vars a panel definition declares to follow the
+ * dashboard's Site and Device filters. A panel that declares them is
+ * reloaded when either filter changes and receives both in $panel['vars'],
+ * to pass to intropage_device_filter().
+ *
+ * @return array The 'site' and 'device' request variable declarations.
+ */
+function intropage_context_request_vars(): array {
+	return [
+		['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
+		['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
+	];
+}
+
+/**
  * Returns the ids of the devices a panel's context variables select: the
  * devices at the chosen sites and among the chosen devices, or null when
  * neither 'site' nor 'device' narrows the context (absent, empty or -1).

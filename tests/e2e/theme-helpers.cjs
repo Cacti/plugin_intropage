@@ -100,4 +100,23 @@ async function addServedCss(page, host, root, core, file) {
 	await page.addStyleTag({ url: `http://${host}/` + path });
 }
 
-module.exports = { addServedCss, elementContrast, preparePalette, serveFixtures };
+/*
+ * Answers a fixture request for a Cacti core file (under /core/) or a plugin
+ * file (under /plugin/), refusing paths outside either directory. Returns
+ * null for any other request, which the spec answers itself.
+ */
+function routeSource(route, root, core) {
+	const { resolve } = require('node:path');
+	const name = new URL(route.request().url()).pathname;
+
+	for (const [prefix, base] of [['/core/', core], ['/plugin/', root]]) {
+		if (name.startsWith(prefix)) {
+			const file = resolve(base, name.slice(prefix.length));
+			return file.startsWith(base + '/') ? route.fulfill({ path: file }) : route.abort();
+		}
+	}
+
+	return null;
+}
+
+module.exports = { addServedCss, elementContrast, preparePalette, routeSource, serveFixtures };

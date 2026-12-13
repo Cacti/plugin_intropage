@@ -12,6 +12,7 @@
 const { test, expect } = require('@playwright/test');
 const { resolve } = require('node:path');
 const { existsSync } = require('node:fs');
+const { routeSource } = require('./theme-helpers.cjs');
 
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
@@ -33,19 +34,14 @@ async function openDashboard(page, state) {
 	state.filterbars = 0;
 
 	await page.route(host + '/**', async route => {
+		const source = routeSource(route, root, core);
+
+		if (source) {
+			return source;
+		}
+
 		const request = route.request();
 		const url = new URL(request.url());
-
-		if (url.pathname.startsWith('/core/')) {
-			const file = resolve(core, url.pathname.slice(6));
-			return file.startsWith(core + '/') ? route.fulfill({ path: file }) : route.abort();
-		}
-
-		if (url.pathname.startsWith('/plugin/')) {
-			const file = resolve(root, url.pathname.slice(8));
-			return file.startsWith(root + '/') ? route.fulfill({ path: file }) : route.abort();
-		}
-
 		const fields = new URLSearchParams(request.method() === 'POST' ? (request.postData() || '') : url.search);
 		const action = fields.get('action') || fields.get('intropage_action') || '';
 

@@ -103,11 +103,8 @@ function register_command(): array {
 			'height'       => 'double',
 			'height_fixed' => false,
 			'update_func'  => 'command_site_map',
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		]),
 		'command_degraded' => array_merge($kpi, [
 			'name'         => __('Degraded Devices', 'intropage'),
@@ -116,11 +113,8 @@ function register_command(): array {
 			'height'       => 'double',
 			'height_fixed' => false,
 			'update_func'  => 'command_degraded',
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		]),
 		'command_collectors' => array_merge($kpi, [
 			'name'         => __('Data Collector Status', 'intropage'),

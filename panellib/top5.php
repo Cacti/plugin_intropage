@@ -63,11 +63,8 @@ function register_top5(): array {
 			'update_func'  => 'top5_ping',
 			'details_func' => 'top5_ping_detail',
 			'trends_func'  => false,
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		],
 		'top5_availability' => [
 			'name'         => __('Bottom Availability', 'intropage'),
@@ -86,11 +83,8 @@ function register_top5(): array {
 			'update_func'  => 'top5_availability',
 			'details_func' => 'top5_availability_detail',
 			'trends_func'  => false,
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		],
 		'top5_polltime' => [
 			'name'         => __('Bottom Polling Time', 'intropage'),
@@ -109,11 +103,8 @@ function register_top5(): array {
 			'update_func'  => 'top5_polltime',
 			'details_func' => 'top5_polltime_detail',
 			'trends_func'  => false,
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		],
 		'top5_pollratio' => [
 			'name'         => __('Bottom Polling Ratio', 'intropage'),
@@ -132,11 +123,8 @@ function register_top5(): array {
 			'update_func'  => 'top5_pollratio',
 			'details_func' => 'top5_pollratio_detail',
 			'trends_func'  => false,
-			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
-			'request_vars' => [
-				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
-				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
-			],
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		],
 	];
 
