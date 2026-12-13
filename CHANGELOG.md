@@ -1,43 +1,23 @@
 # Changelog
 
---- develop ---
+--- 5.0.2 ---
 
-* issue#531: Step the dashboard panel grid down on narrower screens again: 3 columns up to 1200px, 2 up to 960px and one panel per row up to 760px, in the standard and dense layouts, with full-width panels spanning the row and row spans kept
-* security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
-* security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
-* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
-* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
-* feature#518: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
-* feature#532: Add a Device filter beside the Site filter of a dashboard, listing only the devices the user may view within the chosen sites; the Top/Bottom 5 panels, Degraded Devices and the Site Map follow the dashboard's site and device, and other panels are unaffected
-* feature#533: Add a panel palette, a side drawer listing the panels a user may add, grouped by category and searchable, that adds a panel on click, on Enter or when dragged onto the dashboard; and resize a panel by dragging its edges, snapping to quarter, half or full width and 1 to 3 rows, saved for that dashboard
+* security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
+* security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * security#521: List the Last Threshold Events through Thold's own permission query, limited to the devices the user may see, and only for users holding the View Thresholds realm
 * security#521: Check the Threshold and MacTrack realms of the panel user, not of the poller session, when the poller renders these panels for each user
 * security#521: Read the Threshold, failed poll and host error trends of the panel user only
-* issue#521: Sum host errors by host_id for the Extreme polling trend; the query used a column host_errors does not have
 * security#523: Check MacTrack and the MacTrack realms in the MacTrack Sites detail view, as the panel does
 * security#523: List only the enabled devices the user may see in the Analyze Tree, Graphs, Hosts duplicate hostname and description lists, and link each device to its own edit page
 * security#523: Escape the configured NTP and DNS servers in the NTP/DNS panel and the system name in the Info panel, and pass the Spine path through cacti_escapeshellcmd()
-* issue#524: Colour the Host Alerts panel by its most severe row and list down, falling, recovering and up hosts in that order
-* issue#524: Cut device names by character in the Host Alerts and Top5 panels so multibyte names are no longer shown empty
-* issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
-* issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
-* issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
-* issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
-* issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
+* security#525: Quote the poller script path passed to the background poller command
+* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
+* security#525: Read the panel order only from a list of panel_<id> items
 * security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
-* issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
-* issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
-* issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
-* issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
-* issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
-* issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
-* issue#528: Show every row of the 48 Hour Extreme Polling detail and count every poller in the Poller Information panel and detail
-* issue#528: Close the Host Alerts table once, and link the Analyze Cacti Log counts to clog.php under the Cacti URL path
-* issue#528: Replace the Top5 poll ratio 0.5/more choice, which had no yellow level, with 0.5 / 0.8 Yellow / Red
-* issue#528: Leave data sources without traffic in out of the Busiest traffic average and show each interface's peak utilization
-* security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
-* security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
+* security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
+* security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
+* issue#521: Sum host errors by host_id for the Extreme polling trend; the query used a column host_errors does not have
 * issue#522: Remove a panel only from the dashboard it was removed on; the panel was taken off every dashboard of the user, and its data row was deleted while other dashboards still placed it
 * issue#522: Save only the panel update intervals shown in the settings form; intervals of panels not on the form were reset to 0, so their trends were collected on every poller run
 * issue#522: Open the copied dashboard after Use shared dashboard; the redirect URL was HTML-escaped, which dropped the dashboard id
@@ -45,11 +25,31 @@
 * issue#522: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
 * issue#522: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
 * issue#522: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
-* security#525: Quote the poller script path passed to the background poller command
-* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
-* security#525: Read the panel order only from a list of panel_<id> items
+* issue#524: Colour the Host Alerts panel by its most severe row and list down, falling, recovering and up hosts in that order
+* issue#524: Cut device names by character in the Host Alerts and Top5 panels so multibyte names are no longer shown empty
+* issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
+* issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
+* issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
 * issue#525: Treat a stored panel permission set that cannot be decoded as granting nothing, instead of raising a PHP warning
 * issue#525: Leave an existing placement as it is when the same panel is placed on a dashboard again, instead of failing on the primary key
+* issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
+* issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
+* issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
+* issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
+* issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
+* issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
+* issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
+* issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
+* issue#528: Show every row of the 48 Hour Extreme Polling detail and count every poller in the Poller Information panel and detail
+* issue#528: Close the Host Alerts table once, and link the Analyze Cacti Log counts to clog.php under the Cacti URL path
+* issue#528: Replace the Top5 poll ratio 0.5/more choice, which had no yellow level, with 0.5 / 0.8 Yellow / Red
+* issue#528: Leave data sources without traffic in out of the Busiest traffic average and show each interface's peak utilization
+* issue#531: Step the dashboard panel grid down on narrower screens again: 3 columns up to 1200px, 2 up to 960px and one panel per row up to 760px, in the standard and dense layouts, with full-width panels spanning the row and row spans kept
+* feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
+* feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
+* feature#518: Let a Data Source Ticker pin be marked lower is better by a tilde after its entry in Ticker Data Sources (for example `20:ping~`), so a falling polling time or latency shows green and a rise red; the arrow still shows the real direction, and pins without the tilde colour as before
+* feature#532: Add a Device filter beside the Site filter of a dashboard, listing only the devices the user may view within the chosen sites; the Top/Bottom 5 panels, Degraded Devices and the Site Map follow the dashboard's site and device, and other panels are unaffected
+* feature#533: Add a panel palette, a side drawer listing the panels a user may add, grouped by category and searchable, that adds a panel on click, on Enter or when dragged onto the dashboard; and resize a panel by dragging its edges, snapping to quarter, half or full width and 1 to 3 rows, saved for that dashboard
 
 --- 5.0.1 ---
 

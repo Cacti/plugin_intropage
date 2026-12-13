@@ -21,7 +21,7 @@
 
 [info]
 name = intropage
-version = 5.0.1
+version = 5.0.2
 longname = Intropage/Dashboard
 author = The Cacti Group, Petr Macek
 email = developers@cacti.net, petr.macek@kostax.cz
