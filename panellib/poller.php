@@ -344,7 +344,7 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 				[$timespan, $xpoller['id'] . ':%']);
 
 			if ($pcount < 3) {
-				$avg = db_fetch_cell_prepared("SELECT (SUBSTRING_INDEX(value, ':', -1)) AS value
+				$avg = db_fetch_cell_prepared("SELECT AVG(SUBSTRING_INDEX(value, ':', -1)) AS value
 					FROM plugin_intropage_trends
 					WHERE cur_timestamp > date_sub(NOW(), INTERVAL 24 HOUR) AND
 					name = 'poller' AND
@@ -367,7 +367,7 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 
 				if ($pcount < 3) {
 					$avg_label[] = $row['date'];
-					$avg_data[]  = $avg;
+					$avg_data[]  = round((float) $avg, 2);
 				}
 			}
 

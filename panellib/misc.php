@@ -143,8 +143,11 @@ function register_misc(): array {
 function ntp_dns($panel, $user_id): void {
 	global $config;
 
-	$ntp_server = read_config_option('intropage_ntp_server');
-	$dns_host   = read_config_option('intropage_dns_host');
+	// The settings are queried as given and shown escaped
+	$ntp_host   = (string) read_config_option('intropage_ntp_server');
+	$dns_name   = (string) read_config_option('intropage_dns_host');
+	$ntp_server = html_escape($ntp_host);
+	$dns_host   = html_escape($dns_name);
 
 	$panel['data']  = '<table class="cactiTable">';
 	$panel['alarm'] = 'green';
@@ -152,14 +155,14 @@ function ntp_dns($panel, $user_id): void {
 	if (empty($ntp_server)) {
 		$panel['alarm'] = 'grey';
 		$panel['data'] .= '<tr><td>' . __('No NTP server configured', 'intropage') . '<span class="inpa_sq color_grey"></span></td></tr>';
-	} elseif (!filter_var(trim($ntp_server), FILTER_VALIDATE_IP) && !filter_var(trim($ntp_server), FILTER_VALIDATE_DOMAIN)) {
+	} elseif (!filter_var(trim($ntp_host), FILTER_VALIDATE_IP) && !filter_var(trim($ntp_host), FILTER_VALIDATE_DOMAIN)) {
 		$panel['alarm'] = 'red';
 		$panel['data'] .= '<tr><td>' . __('Wrong NTP server configured - %s<br/>Please fix it in settings', $ntp_server, 'intropage') . '<span class="inpa_sq color_red"></span></td></tr>';
 	} else {
 		$i = 0;
 
 		while (true) {
-			$timestamp = ntp_time($ntp_server);
+			$timestamp = ntp_time($ntp_host);
 
 			if (is_numeric($timestamp)) {
 				break;
@@ -199,7 +202,7 @@ function ntp_dns($panel, $user_id): void {
 			$panel['data'] .= '<tr><td>' . __('Unable to contact the NTP server indicated.', 'intropage') . '</td></tr>';
 			$panel['data'] .= '<tr><td>' . 'Server: ' . $ntp_server . '</td></tr>';
 
-			$panel['data'] .= '<tr><td>' . 'Timestamp: ' . $timestamp . '</td></tr>';
+			$panel['data'] .= '<tr><td>' . 'Timestamp: ' . html_escape((string) $timestamp) . '</td></tr>';
 			$panel['data'] .= '<tr><td>' . __('Please check your configuration.', 'intropage') . '</td></tr>';
 		}
 	}
@@ -209,13 +212,13 @@ function ntp_dns($panel, $user_id): void {
 	if (empty($dns_host)) {
 		$panel['alarm'] = 'grey';
 		$panel['data'] .= '<tr><td>' . __('No DNS hostname configured', 'intropage') . '<span class="inpa_sq color_grey"></span></td></tr>';
-	} elseif (!filter_var(trim($dns_host), FILTER_VALIDATE_DOMAIN)) {
+	} elseif (!filter_var(trim($dns_name), FILTER_VALIDATE_DOMAIN)) {
 		$panel['alarm'] = 'red';
 		$panel['data'] .= '<tr><td>' . __('Wrong DNS hostname configured - %s<br/>Please fix it in settings', $dns_host, 'intropage') . '<span class="inpa_sq color_red"></span></td></tr>';
 	} else {
 		$start = microtime(true);
 
-		$dns_response = cacti_gethostinfo($dns_host, DNS_A | DNS_CNAME | DNS_AAAA);
+		$dns_response = cacti_gethostinfo($dns_name, DNS_A | DNS_CNAME | DNS_AAAA);
 
 		$total_time = 1000 * (microtime(true) - $start);
 
