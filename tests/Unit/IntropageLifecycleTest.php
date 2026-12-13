@@ -51,8 +51,10 @@ it('repoints stale include/ hooks even when the stored version already matches',
 	plugin_intropage_check_config();
 
 	// On an up-to-date install the only work is the idempotent include/ ->
-	// includes/ plugin_hooks repoint; no schema migration or version write runs.
-	expect($GLOBALS['__test_db_calls'])->toHaveCount(1);
+	// includes/ plugin_hooks repoint and the guarded ntp_dns_dns permission
+	// repair; no schema migration or version write runs.
+	expect($GLOBALS['__test_db_calls'])->toHaveCount(2)
+		->and($GLOBALS['__test_db_calls'][1]['sql'])->toContain("WHERE permissions LIKE '%ntp\\_dns\\_dns%'");
 
 	$call = $GLOBALS['__test_db_calls'][0];
 

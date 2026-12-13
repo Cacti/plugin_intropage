@@ -72,7 +72,9 @@ it('converts legacy per-panel columns to permissions without failing on the extr
 		unset($GLOBALS['__test_query']);
 	}
 
-	$updates = intropage_upgrade_user_auth_updates();
+	// The JSON conversion writes one row per user; the later version steps
+	// only rename or repair keys in place.
+	$updates = array_values(array_filter(intropage_upgrade_user_auth_updates(), fn ($call) => strpos($call['sql'], 'REPLACE(') === false));
 
 	expect($updates)->toHaveCount(2);
 
@@ -88,4 +90,45 @@ it('converts legacy per-panel columns to permissions without failing on the extr
 
 	expect($updates[1]['params'][1])->toBe('6');
 	expect($second)->toHaveKey('favourite_graph', 'on');
+});
+
+function intropage_upgrade_run(string $oldv): void {
+	$base    = intropage_upgrade_fixture();
+	$restore = $GLOBALS['config']['base_path'];
+
+	$GLOBALS['__test_db_calls'] = [];
+	$GLOBALS['__test_query']    = function ($kind, $sql, $params) use ($oldv) {
+		if (strpos($sql, 'SELECT version FROM plugin_config') !== false) {
+			return $oldv;
+		}
+
+		return $kind === 'assoc' ? [] : '';
+	};
+
+	$GLOBALS['config']['base_path'] = $base;
+
+	try {
+		intropage_upgrade_database();
+	} finally {
+		$GLOBALS['config']['base_path'] = $restore;
+		unset($GLOBALS['__test_query']);
+	}
+}
+
+it('renames only the exact ntp permission key when upgrading from 4.0.2', function () {
+	intropage_upgrade_run('4.0.2');
+
+	$rename = array_values(array_filter(intropage_upgrade_user_auth_updates(), fn ($call) => strpos($call['sql'], '"ntp":') !== false));
+
+	expect($rename[0]['sql'])->toContain("REPLACE(permissions, '\"ntp\":', '\"ntp_dns\":')")
+		->and($rename[0]['sql'])->not->toContain("'ntp','ntp_dns'");
+});
+
+it('repairs the ntp_dns_dns key an earlier upgrade wrote, also at the current version', function () {
+	intropage_upgrade_run(trim(parse_ini_file(__DIR__ . '/../../INFO', true)['info']['version']));
+
+	$repair = array_values(array_filter(intropage_upgrade_user_auth_updates(), fn ($call) => strpos($call['sql'], 'ntp_dns_dns') !== false));
+
+	expect($repair)->toHaveCount(1)
+		->and($repair[0]['sql'])->toContain("REPLACE(permissions, '\"ntp_dns_dns\":', '\"ntp_dns\":')");
 });

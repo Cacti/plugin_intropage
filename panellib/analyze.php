@@ -1529,16 +1529,39 @@ function analyse_login_detail(): array {
 	return $panel;
 }
 
-// ------------------------------------ analyse_tree_host_graph  -----------------------------------------------------
 /**
- * Detail-view renderer for the 'analyse_tree_host_graph' panel, showing
- * an expanded breakdown of detected tree/host/graph configuration
- * issues. Called via the panel definition's 'details_func' when the
- * user opens the panel's detail view.
+ * Render edit links for the enabled devices matching a duplicate-device test.
  *
- * @return array The populated $panel array, including the rendered
- *               'detail' HTML.
+ * Only the devices the duplicate count was taken over are listed, so the
+ * device permission condition of the count is applied again here.
+ *
+ * @param string $where         Fixed SQL condition on the host table, with ? placeholders
+ * @param array  $params        Values for the placeholders
+ * @param string $q_host_cond   Device permission condition of the caller, or an empty string
+ * @param bool   $with_hostname Append the hostname after the description
+ *
+ * @return string HTML links, escaped for output
  */
+function analyse_same_hosts(string $where, array $params, string $q_host_cond, bool $with_hostname): string {
+	global $config;
+
+	$hosts = db_fetch_assoc_prepared("SELECT id, description, hostname
+		FROM host
+		WHERE $where
+		AND disabled != 'on'
+		$q_host_cond", $params);
+
+	$html = '';
+
+	foreach ((array) $hosts as $host) {
+		$html .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s%s (ID: %d)</a><br/>',
+			html_escape($config['url_path']), $host['id'], html_escape($host['description']),
+			$with_hostname ? ' ' . html_escape($host['hostname']) : '', $host['id']);
+	}
+
+	return $html;
+}
+
 function analyse_tree_host_graph_detail(): array {
 	global $config, $console_access;
 
@@ -1572,7 +1595,7 @@ function analyse_tree_host_graph_detail(): array {
 			$q_host_cond = 'AND id ' . $host_cond;
 		}
 
-		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, id, hostname, snmp_port
+		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, hostname, snmp_port
 			FROM host
 			WHERE disabled != 'on'
 			$q_host_cond
@@ -1595,15 +1618,7 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				$sql_hosts = db_fetch_assoc('SELECT id, description, hostname
-					FROM host
-					WHERE hostname = ' . db_qstr($row['hostname']) . ' AND snmp_port=' . (int) $row['snmp_port']);
-
-				if (cacti_sizeof($sql_hosts)) {
-					foreach ($sql_hosts as $row2) {
-						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s %s (ID: %d)</a><br/>', html_escape($config['url_path']), $row['id'], html_escape($row2['description']), html_escape($row2['hostname']), $row2['id']);
-					}
-				}
+				$panel['detail'] .= analyse_same_hosts('hostname = ? AND snmp_port = ?', [$row['hostname'], (int) $row['snmp_port']], $q_host_cond, true);
 			}
 		}
 	}
@@ -1829,7 +1844,7 @@ function analyse_tree_host_graph_detail(): array {
 			$q_host_cond = 'AND id ' . $host_cond;
 		}
 
-		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, id, description
+		$data = db_fetch_assoc("SELECT COUNT(*) AS NoDups, description
 			FROM host
 			WHERE disabled != 'on'
 			$q_host_cond
@@ -1852,15 +1867,7 @@ function analyse_tree_host_graph_detail(): array {
 			}
 
 			foreach ($data as $row) {
-				$sql_hosts = db_fetch_assoc('SELECT id, description, hostname
-					FROM host
-					WHERE description = ' . db_qstr($row['description']));
-
-				if (cacti_sizeof($sql_hosts)) {
-					foreach ($sql_hosts as $row2) {
-						$panel['detail'] .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s (ID: %d)</a><br/>', html_escape($config['url_path']), $row2['id'], html_escape($row2['description']), $row2['id']);
-					}
-				}
+				$panel['detail'] .= analyse_same_hosts('description = ?', [$row['description']], $q_host_cond, false);
 			}
 		}
 	}

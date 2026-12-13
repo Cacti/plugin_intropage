@@ -670,6 +670,66 @@ function busiest_uptime($panel, $user_id): void {
 	save_panel_result($panel, $user_id);
 }
 
+/**
+ * Returns the FROM/WHERE part shared by the Busiest averages: the data
+ * sources of a data template on enabled devices within the user's scope,
+ * the same devices the Busiest lists are taken over.
+ *
+ * @param int    $ds_id       The data template id.
+ * @param string $q_host_cond The user's device condition, '' or
+ *                            'AND dl.host_id IN (...)'.
+ *
+ * @return string The query part, starting with FROM.
+ */
+function busiest_average_from(int $ds_id, string $q_host_cond): string {
+	return " FROM data_template_data AS dtd
+		LEFT JOIN data_source_stats_hourly AS dsh
+		ON dtd.local_data_id = dsh.local_data_id
+		LEFT JOIN data_local AS dl
+		ON dl.id = dtd.local_data_id
+		LEFT JOIN host AS h
+		ON h.id = dl.host_id
+		WHERE h.disabled != 'on'
+		$q_host_cond
+		AND dtd.data_template_id = $ds_id";
+}
+
+/**
+ * Returns the average in + out traffic of the data sources the Busiest
+ * traffic panel lists.
+ *
+ * @param int    $ds_id       The traffic data template id.
+ * @param string $q_host_cond The user's device condition.
+ *
+ * @return float The average, 0 when there are no data sources.
+ */
+function busiest_traffic_average(int $ds_id, string $q_host_cond): float {
+	$rows = db_fetch_assoc("SELECT dtd.local_data_id AS ldid,
+		average + (SELECT average FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue " .
+		busiest_average_from($ds_id, $q_host_cond) . "
+		AND rrd_name = 'traffic_out'");
+
+	if (!cacti_sizeof($rows)) {
+		return 0;
+	}
+
+	return array_sum(array_map('floatval', array_column($rows, 'xvalue'))) / count($rows);
+}
+
+/**
+ * Returns the average of the data sources the Busiest interface error
+ * panel lists.
+ *
+ * @param int    $ds_id       The interface error data template id.
+ * @param string $q_host_cond The user's device condition.
+ *
+ * @return float The average, 0 when there are no data sources.
+ */
+function busiest_error_average(int $ds_id, string $q_host_cond): float {
+	return (float) db_fetch_cell('SELECT AVG(average)' . busiest_average_from($ds_id, $q_host_cond) . '
+		AND dsh.average IS NOT NULL');
+}
+
 // ------------------------------------ busiest_traffic  -----------------------------------------------------
 /**
  * Data-update function for the 'busiest_traffic' panel: lists the
@@ -747,24 +807,7 @@ function busiest_traffic($panel, $user_id): void {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$columns = " name_cache AS name, dtd.local_data_id AS ldid,
-			average/(SELECT average FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue,
-			peak + (SELECT peak FROM data_source_stats_hourly WHERE local_data_id = ldid AND rrd_name='traffic_in') AS xpeak ";
-
-		$query = ' FROM data_template_data AS dtd LEFT JOIN data_source_stats_hourly AS dsh ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND rrd_name=\'traffic_out\' ';
-
-		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
-		$avg  = 0;
-
-		if ($xavg) {
-			foreach ($xavg as $row) {
-				$avg += $row['xvalue'];
-			}
-
-			$avg = $avg / count($xavg);
-		}
+		$avg = busiest_traffic_average((int) $ds['id'], $q_host_cond);
 
 		if (cacti_sizeof($result)) {
 			$panel['data'] = '<table class="cactiTable inpa_fixed">' .
@@ -892,13 +935,7 @@ function busiest_interface_error($panel, $user_id): void {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$query = ' FROM data_template_data AS dtd
-			LEFT JOIN data_source_stats_hourly AS dsh
-			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND dsh.average IS NOT NULL';
-
-		$avg = db_fetch_cell('SELECT AVG(average)' . $query);
+		$avg = busiest_error_average((int) $ds['id'], $q_host_cond);
 
 		if (cacti_sizeof($result)) {
 			$panel['data'] = '<table class="cactiTable inpa_fixed">' .
@@ -1628,25 +1665,7 @@ function busiest_traffic_detail(): array {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$columns = " dtd.local_data_id AS ldid, average/(SELECT average FROM data_source_stats_hourly
-			WHERE local_data_id = ldid AND rrd_name='traffic_in' ) AS xvalue ";
-
-		$query = ' FROM data_template_data AS dtd
-			LEFT JOIN data_source_stats_hourly AS dsh
-			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND rrd_name = \'traffic_out\' ';
-
-		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
-		$avg  = 0;
-
-		if ($xavg) {
-			foreach ($xavg as $row) {
-				$avg += $row['xvalue'];
-			}
-
-			$avg = $avg / count($xavg);
-		}
+		$avg = busiest_traffic_average((int) $ds['id'], $q_host_cond);
 
 		if (cacti_sizeof($result)) {
 			$panel['detail'] = '<table class="cactiTable">' .
@@ -1717,7 +1736,7 @@ function busiest_interface_error_detail(): array {
 	global $config;
 
 	$panel = [
-		'name'   => __('Busiest traffic (in+out)', 'intropage'),
+		'name'   => __('Busiest Interface error', 'intropage'),
 		'alarm'  => 'grey',
 		'detail' => '',
 	];
@@ -1771,13 +1790,7 @@ function busiest_interface_error_detail(): array {
 
 		$result = db_fetch_assoc("SELECT $columns $query");
 
-		$query = ' FROM data_template_data AS dtd
-			LEFT JOIN data_source_stats_hourly AS dsh
-			ON dtd.local_data_id = dsh.local_data_id
-			WHERE dtd.data_template_id = ' . (int) $ds['id'] . '
-			AND dsh.average IS NOT NULL';
-
-		$avg = db_fetch_cell('SELECT AVG(average)' . $query);
+		$avg = busiest_error_average((int) $ds['id'], $q_host_cond);
 
 		if (cacti_sizeof($result)) {
 			$panel['detail'] = '<table class="cactiTable">' .
