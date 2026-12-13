@@ -152,17 +152,14 @@ function intropage_cleanup_legacy_include(): void {
 
 	$legacy_dir = $config['base_path'] . '/plugins/intropage/include';
 
-	// Nothing left to remove once the stale directory is gone.
-	if (!is_dir($legacy_dir)) {
-		return;
-	}
-
 	// Physically remove the stale directory so no stale hook row cached for
 	// the current request can load a second copy of the library and redeclare
-	// its functions.
-	if (!plugin_intropage_rmtree($legacy_dir)) {
+	// its functions. A directory that cannot be removed is reported once.
+	if (is_dir($legacy_dir) && !plugin_intropage_rmtree($legacy_dir)) {
 		cacti_log('WARNING: intropage could not remove the legacy include/ directory (check file/directory permissions)', false, 'INTROPAGE');
 	}
+
+	set_config_option('intropage_legacy_include_checked', 'on');
 }
 
 /**
@@ -191,8 +188,12 @@ function intropage_config_arrays(): void {
 	global $intropage_intervals, $trend_timespans, $panel_lines, $menu, $menu_glyphs;
 
 	// Runs before any stale include/ hook can load the old library and
-	// redeclare functions already defined by includes/.
-	intropage_cleanup_legacy_include();
+	// redeclare functions already defined by includes/. Once done it is not
+	// repeated: the hook rows stay repointed, and the upgrade check repoints
+	// them again on its own.
+	if (read_config_option('intropage_legacy_include_checked') != 'on') {
+		intropage_cleanup_legacy_include();
+	}
 
 	// Add the Panel Library management page to the Console menu, after the
 	// Management section, for users with the administration realm.

@@ -19,6 +19,9 @@
 * issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
 * issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
 * issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
+* issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
+* issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
+* issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
 * issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
 * issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
 * issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
