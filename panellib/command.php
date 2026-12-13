@@ -102,7 +102,12 @@ function register_command(): array {
 			'width'        => 'half-panel',
 			'height'       => 'double',
 			'height_fixed' => false,
-			'update_func'  => 'command_site_map'
+			'update_func'  => 'command_site_map',
+			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
+			'request_vars' => [
+				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
+				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
+			],
 		]),
 		'command_degraded' => array_merge($kpi, [
 			'name'         => __('Degraded Devices', 'intropage'),
@@ -110,7 +115,12 @@ function register_command(): array {
 			'priority'     => 94,
 			'height'       => 'double',
 			'height_fixed' => false,
-			'update_func'  => 'command_degraded'
+			'update_func'  => 'command_degraded',
+			// Narrowed by the dashboard's Site and Device filters (includes/filters.php)
+			'request_vars' => [
+				['name' => 'site', 'type' => 'numeric_list', 'default' => '-1'],
+				['name' => 'device', 'type' => 'numeric_list', 'default' => '-1'],
+			],
 		]),
 		'command_collectors' => array_merge($kpi, [
 			'name'         => __('Data Collector Status', 'intropage'),
@@ -929,7 +939,7 @@ function command_site_map($panel, $user_id): void {
 	$user_id        = (int) $user_id;
 	$panel['alarm'] = 'grey';
 
-	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND h.id');
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND h.id', $panel['vars'] ?? []);
 
 	$sites = [];
 
@@ -1084,7 +1094,7 @@ function command_degraded($panel, $user_id): void {
 	[$ping_red, $ping_yellow]   = command_alarm_levels('intropage_alert_worst_ping', '20/10');
 	[$avail_yellow, $avail_red] = command_alarm_levels('intropage_alert_worst_availability', '99/95');
 
-	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id');
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND id', $panel['vars'] ?? []);
 
 	$hosts = [];
 

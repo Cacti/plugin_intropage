@@ -1494,7 +1494,7 @@ function intropage_upsert_core_panel(string $panel_id, array $def, string $file)
 		!empty($def['trends_func']) ? (string) $def['trends_func'] : '',
 		(int) ($def['refresh'] ?? 3600),
 		(int) ($def['trefresh'] ?? 3600),
-		json_encode([]),
+		json_encode(array_values(is_array($def['request_vars'] ?? null) ? $def['request_vars'] : [])),
 	];
 
 	db_execute_prepared('INSERT INTO plugin_intropage_panel_registration
@@ -1509,6 +1509,7 @@ function intropage_upsert_core_panel(string $panel_id, array $def, string $file)
 			height_fixed=VALUES(height_fixed), `force`=VALUES(`force`), requires=VALUES(requires),
 			include_file=VALUES(include_file), update_func=VALUES(update_func),
 			details_func=VALUES(details_func), trends_func=VALUES(trends_func),
-			refresh=VALUES(refresh), trefresh=VALUES(trefresh), last_updated=NOW()',
+			refresh=VALUES(refresh), trefresh=VALUES(trefresh), request_vars=VALUES(request_vars),
+			last_updated=NOW()',
 		$values);
 }

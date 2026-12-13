@@ -600,8 +600,12 @@ Supported request variable types:
 ### Dashboard filters and `$panel['vars']`
 
 Some `request_vars` names are dashboard filters Intropage knows how to render.
-Today that is `site`: a multi-select whose options are "All Sites", "No Site"
-and then the Cacti sites ordered by name. A dashboard shows a filter in its
+Today those are `site` and `device`, which together form the dashboard's
+context. `site` is a multi-select whose options are "All Sites", "No Site"
+and then the Cacti sites ordered by name; a user without simple device
+permissions is offered only the sites holding a device the user may view.
+`device` is a multi-select of "All Devices" and the devices the user may view,
+limited to the chosen sites. A dashboard shows a filter in its
 toolbar, next to the Panels menu, only while at least one panel placed on it
 comes from a registration declaring that variable name; other names are not
 rendered. On Cacti versions that ship select2 the filter is core's
@@ -613,6 +617,17 @@ jQuery UI MultiSelect without its check/uncheck-all header.
   `0` and site ids can be combined. Choosing All Sites clears the other
   options, choosing any other option clears All Sites, and clearing every
   option selects All Sites again.
+* **Device values** — `-1` (All Devices) means no filter, otherwise device ids.
+  A device the user may not view is refused when saved, and a saved device the
+  user can no longer view, or one outside the chosen sites, is dropped before
+  the value is shown or passed to a panel. Changing the Site refreshes the
+  Device list and reloads the panels declaring either filter.
+* **Device scope** — a panel that declares the context narrows its host
+  queries with `intropage_device_filter($user_id, $column, $panel['vars'] ?? [])`:
+  the scope becomes the devices at the chosen sites and among the chosen
+  devices that the user may also see, and `allowed` is `false` when none is
+  left. Built-in panels declare the context with the same `request_vars` key
+  in their panellib definition (see `panellib/README.md`).
 * **Saving** — the selection is saved as soon as the multi-select closes (no
   Save button), per user and dashboard, in
   `plugin_intropage_dashboard_filter`. Removing the dashboard or the user
