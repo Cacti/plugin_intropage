@@ -152,17 +152,14 @@ function intropage_cleanup_legacy_include(): void {
 
 	$legacy_dir = $config['base_path'] . '/plugins/intropage/include';
 
-	// Nothing left to remove once the stale directory is gone.
-	if (!is_dir($legacy_dir)) {
-		return;
-	}
-
 	// Physically remove the stale directory so no stale hook row cached for
 	// the current request can load a second copy of the library and redeclare
-	// its functions.
-	if (!plugin_intropage_rmtree($legacy_dir)) {
+	// its functions. A directory that cannot be removed is reported once.
+	if (is_dir($legacy_dir) && !plugin_intropage_rmtree($legacy_dir)) {
 		cacti_log('WARNING: intropage could not remove the legacy include/ directory (check file/directory permissions)', false, 'INTROPAGE');
 	}
+
+	set_config_option('intropage_legacy_include_checked', 'on');
 }
 
 /**
@@ -191,8 +188,12 @@ function intropage_config_arrays(): void {
 	global $intropage_intervals, $trend_timespans, $panel_lines, $menu, $menu_glyphs;
 
 	// Runs before any stale include/ hook can load the old library and
-	// redeclare functions already defined by includes/.
-	intropage_cleanup_legacy_include();
+	// redeclare functions already defined by includes/. Once done it is not
+	// repeated: the hook rows stay repointed, and the upgrade check repoints
+	// them again on its own.
+	if (read_config_option('intropage_legacy_include_checked') != 'on') {
+		intropage_cleanup_legacy_include();
+	}
 
 	// Add the Panel Library management page to the Console menu, after the
 	// Management section, for users with the administration realm.
@@ -609,7 +610,7 @@ function intropage_poller_bottom(): void {
 		$command_string = 'php';
 	}
 
-	$extra_args = ' -q ' . $config['base_path'] . '/plugins/intropage/poller_intropage.php';
+	$extra_args = ' -q ' . cacti_escapeshellarg($config['base_path'] . '/plugins/intropage/poller_intropage.php');
 
 	exec_background($command_string, $extra_args);
 }
@@ -660,7 +661,8 @@ function intropage_remove_panel(string $panel_id): bool {
 
 /**
  * User_remove hook: cleans up all of this plugin's per-user data
- * (panel data/dashboard associations, settings, auth) for a deleted
+ * (panel data, dashboards and their panels, the auto-refresh marker,
+ * settings, auth) for a deleted
  * user. Called by Cacti's user admin via the 'user_remove' hook.
  *
  * @param int $user_id The id of the user being removed.
@@ -672,6 +674,8 @@ function intropage_user_remove($user_id): void {
 
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_data WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard WHERE user_id = ?', [$user_id]);
+	db_execute_prepared('DELETE FROM plugin_intropage_dashboard WHERE user_id = ?', [$user_id]);
+	db_execute_prepared('DELETE FROM plugin_intropage_trends WHERE name = ?', ['ar_displayed_' . (int) $user_id]);
 	db_execute_prepared('DELETE FROM settings_user WHERE user_id = ?', [$user_id]);
 	db_execute_prepared('DELETE FROM plugin_intropage_user_auth WHERE user_id = ?', [$user_id]);
 

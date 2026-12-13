@@ -2,6 +2,7 @@
 
 --- develop ---
 
+* issue#531: Step the dashboard panel grid down on narrower screens again: 3 columns up to 1200px, 2 up to 960px and one panel per row up to 760px, in the standard and dense layouts, with full-width panels spanning the row and row spans kept
 * security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
 * security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
@@ -20,6 +21,12 @@
 * issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
 * issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
 * issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
+* issue#527: Delete a removed user's dashboards and auto-refresh marker, and purge those of users that no longer exist
+* issue#527: Remove the unused Maintenance panel branch of the panel reload, and build the remove-panel URL without a slash after the page
+* security#527: Escape panel names, descriptions and the alarm colour in the panel settings form and the detail view
+* issue#526: Declare the dashboard table's primary key when it is created, and add the panel placement key in the 3.0.0 upgrade only when it is missing, so a reinstall over existing tables no longer fails
+* issue#526: Give last_trend_update a default on install and on existing installs that lack one; a strict-mode server refused panel data rows that did not name it
+* issue#526: Run the legacy include/ cleanup once instead of on every request, and log a directory that cannot be removed once
 * issue#528: List the log of every enabled URL in the Webseer panel and detail view, not only the first URL
 * issue#528: Count only enabled Servcheck tests that ran as OK or error; disabled and never-run tests are no longer errors
 * issue#528: Limit the Servcheck and Syslog information_schema lookups to the current database
@@ -37,6 +44,11 @@
 * issue#522: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
 * issue#522: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
 * issue#522: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
+* security#525: Quote the poller script path passed to the background poller command
+* security#525: Store the console start page only for users with the console realm, and write the login option with a write query
+* security#525: Read the panel order only from a list of panel_<id> items
+* issue#525: Treat a stored panel permission set that cannot be decoded as granting nothing, instead of raising a PHP warning
+* issue#525: Leave an existing placement as it is when the same panel is placed on a dashboard again, instead of failing on the primary key
 
 --- 5.0.1 ---
 

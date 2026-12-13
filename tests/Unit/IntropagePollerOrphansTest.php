@@ -55,9 +55,9 @@ describe('intropage_purge_orphan_rows', function () {
 
 		$deletes = array_values(array_filter($GLOBALS['__test_db_calls'], static fn ($call) => strpos($call['sql'], 'DELETE FROM') !== false));
 
-		expect($deletes)->toHaveCount(2);
+		expect($deletes)->toHaveCount(4);
 
-		foreach ($deletes as $delete) {
+		foreach (array_slice($deletes, 0, 3) as $delete) {
 			$sql = preg_replace('/\s+/', ' ', $delete['sql']);
 
 			expect($sql)->toContain('WHERE user_id > 0 AND user_id NOT IN (SELECT id FROM user_auth) LIMIT 500');
@@ -65,6 +65,13 @@ describe('intropage_purge_orphan_rows', function () {
 
 		expect($deletes[0]['sql'])->toContain('plugin_intropage_panel_dashboard');
 		expect($deletes[1]['sql'])->toContain('plugin_intropage_panel_data');
+		expect($deletes[2]['sql'])->toContain('DELETE FROM plugin_intropage_dashboard');
+
+		// Auto-refresh markers carry the user id in their name.
+		$markers = preg_replace('/\s+/', ' ', $deletes[3]['sql']);
+
+		expect($markers)->toContain("DELETE FROM plugin_intropage_trends WHERE name REGEXP '^ar_displayed_[0-9]+$'")
+			->and($markers)->toContain('CAST(SUBSTRING(name, 14) AS UNSIGNED) NOT IN (SELECT id FROM user_auth) LIMIT 500');
 	});
 
 	it('uses the limit it is given, and at least one row', function (int $limit, string $expected) {
