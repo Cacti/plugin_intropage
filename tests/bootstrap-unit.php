@@ -352,8 +352,13 @@ if (!function_exists('get_nfilter_request_var')) {
 	}
 }
 if (!function_exists('get_filter_request_var')) {
-	function get_filter_request_var($n) {
-		return $GLOBALS['__test_request'][$n] ?? '';
+	function get_filter_request_var($n, $filter = FILTER_VALIDATE_INT, $options = array()) {
+		// Like core, a missing variable reads as 0 for the default integer filter.
+		if (!isset($GLOBALS['__test_request'][$n])) {
+			return ($filter == FILTER_VALIDATE_INT && !count($options)) ? 0 : '';
+		}
+
+		return $GLOBALS['__test_request'][$n];
 	}
 }
 if (!function_exists('isset_request_var')) {

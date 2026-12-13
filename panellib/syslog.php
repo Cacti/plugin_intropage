@@ -382,7 +382,7 @@ function plugin_syslog($panel, $user_id, $timespan = 0): void {
 				$graph['line']['data3'][]  = $row['syslog_total'];
 
 				if ($row['syslog_alert'] > 0) {
-					$panel['alert'] = 'yellow';
+					$panel['alarm'] = 'yellow';
 				}
 			}
 

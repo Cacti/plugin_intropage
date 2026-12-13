@@ -2,6 +2,7 @@
 
 --- develop ---
 
+* security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
 * security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
 * feature#510: Add the Data Source Ticker panel, showing pinned or the busiest traffic, CPU and ping data sources with their DSStats value and change against the daily average, limited to the devices and graphs the user may see
@@ -13,9 +14,21 @@
 * security#523: Check MacTrack and the MacTrack realms in the MacTrack Sites detail view, as the panel does
 * security#523: List only the enabled devices the user may see in the Analyze Tree, Graphs, Hosts duplicate hostname and description lists, and link each device to its own edit page
 * security#523: Escape the configured NTP and DNS servers in the NTP/DNS panel and the system name in the Info panel, and pass the Spine path through cacti_escapeshellcmd()
+* issue#524: Colour the Host Alerts panel by its most severe row and list down, falling, recovering and up hosts in that order
+* issue#524: Cut device names by character in the Host Alerts and Top5 panels so multibyte names are no longer shown empty
+* issue#524: Fix the All count of the Devices detail view and show a message to a user without devices
+* issue#524: Add in to out in the Busiest traffic average and take it and the Busiest interface error average over the listed devices
+* issue#524: Turn the Syslog panel yellow on alerts, the Boost panel red above 95% of its threshold, and draw the Poller 24h average as an average
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
 * security#519: Render and store the panel data row that is due or requested, looked up by its row id and rendered as its owner, in the poller, the dashboard reload and the timespan selector; a lookup by panel id could pick another row of the same panel and re-assign its owner
 * issue#519: Reuse the shared row of a system panel when a dashboard adds it (as the Network Command dashboard does) instead of adding another user 0 row each time
+* issue#522: Remove a panel only from the dashboard it was removed on; the panel was taken off every dashboard of the user, and its data row was deleted while other dashboards still placed it
+* issue#522: Save only the panel update intervals shown in the settings form; intervals of panels not on the form were reset to 0, so their trends were collected on every poller run
+* issue#522: Open the copied dashboard after Use shared dashboard; the redirect URL was HTML-escaped, which dropped the dashboard id
+* issue#522: Enforce the limit of nine dashboards when a dashboard is added or a shared dashboard is used, not only in the Actions menu
+* issue#522: Place a favourite graph added from the graph pages on the user's first dashboard when Intropage has not been opened in the session, and remove the placements of a replaced favourite graph
+* issue#522: Rename only the exact ntp permission key when upgrading from 4.0.2, and repair the ntp_dns_dns key an earlier upgrade from 4.0.2 wrote, which removed the NTP/DNS panel from dashboards
+* issue#522: Grant the default panel permissions to users created in User Management on their first dashboard view; the defaults were stored for user 0 because the save hook runs before the new user has an id. No per-user defaults are granted to a user whose group has a saved Intropage permission set (even with every panel unticked), since group and user permissions add up
 
 --- 5.0.1 ---
 
