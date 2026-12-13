@@ -310,12 +310,12 @@ function analyse_log($panel, $user_id): void {
 		$panel['data'] .= '<tr><td colspan="3">' . __('Analyze last %s log lines:', read_config_option('intropage_analyse_log_rows'), 'intropage') . '</td></tr>';
 
 		$panel['data'] .= '<tr><td class="bold">' . __('Errors: ', 'intropage') . $error .
-			'<a class="linkEditMain" href="clog.php?message_type=3&tail_lines=' . $log['nbr_lines'] . '">' .
+			'<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'clog.php?message_type=3&tail_lines=' . $log['nbr_lines']) . '">' .
 				'<i class="fa fa-external-link"></i>' .
 			'</a></td>';
 
 		$panel['data'] .= '<td class="bold">' . __('Warnings: ', 'intropage') . $warn .
-			'<a class="linkEditMain" href="clog.php?message_type=2&tail_lines=' . $log['nbr_lines'] . '">' .
+			'<a class="linkEditMain" href="' . html_escape($config['url_path'] . 'clog.php?message_type=2&tail_lines=' . $log['nbr_lines']) . '">' .
 				'<i class="fa fa-external-link"></i>' .
 			'</a></td>';
 
@@ -1267,7 +1267,7 @@ function ds_stats_trend(): void {
  *               'detail' HTML.
  */
 function analyse_log_detail(): array {
-	global $log;
+	global $config, $log;
 
 	if (isset($_SESSION['sess_user_id'])) {
 		$important_period = intropage_get_important_period((int) $_SESSION['sess_user_id']);
@@ -1312,12 +1312,12 @@ function analyse_log_detail(): array {
 		}
 
 		$panel['detail'] .= '<tr><td>' .
-			'<a class="linkEditMain txt_med" href="clog.php?message_type=3&tail_lines=' . $log['nbr_lines'] . '">' .
+			'<a class="linkEditMain txt_med" href="' . html_escape($config['url_path'] . 'clog.php?message_type=3&tail_lines=' . $log['nbr_lines']) . '">' .
 				__('Errors', 'intropage') . ': ' . $error . '<i class="fas fa-link"></i>' .
 			'</a></td></tr>';
 
 		$panel['detail'] .= '<tr><td>' .
-			'<a class="linkEditMain txt_med" href="clog.php?message_type=2&tail_lines=' . $log['nbr_lines'] . '">' .
+			'<a class="linkEditMain txt_med" href="' . html_escape($config['url_path'] . 'clog.php?message_type=2&tail_lines=' . $log['nbr_lines']) . '">' .
 				__('Warnings', 'intropage') . ': ' . $warn . '<i class="fas fa-link"></i>' .
 			'</a></td></tr>';
 
