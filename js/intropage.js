@@ -124,7 +124,13 @@ function addPanel() {
 		return;
 	}
 
-	intropage_add_panel_card(panel).catch(function(error) {
+	intropage_add_panel_value(panel, null);
+}
+
+// Add a panel by its menu or palette value, in place when possible. before is
+// the card to place it in front of (a palette drop), or null to append it.
+function intropage_add_panel_value(panel, before) {
+	intropage_add_panel_card(panel, before).catch(function(error) {
 		// Once the add request was sent, reload instead of adding again: a
 		// lost or unreadable reply may follow an add that committed.
 		if (error && error.sent) {
@@ -187,7 +193,7 @@ function intropage_parse_reply(data) {
 // the add request went out, after which the outcome is unknown (the response
 // may be lost after the add committed) and the panel must never be added
 // again. An empty dashboard (welcome text) always takes the full path.
-function intropage_add_panel_card(panel) {
+function intropage_add_panel_card(panel, before) {
 	var grid = $('#panel_container');
 
 	if (!window.CactiCards || !intropage_cards_adapter || !grid.length || !grid.find('li.grid_item').length) {
@@ -213,7 +219,14 @@ function intropage_add_panel_card(panel) {
 		if (!$('#panel_' + reply.id).length) {
 			card.css('background-color', $('body').css('background-color'));
 			grid.append(card);
+
+			// A panel dropped from the palette goes where it was dropped.
+			if (before && before.parentNode === grid[0]) {
+				grid[0].insertBefore(card[0], before);
+			}
+
 			CactiCards.bindCard(grid[0], intropage_cards_adapter, card[0]);
+			intropage_init_edge_resize();
 
 			// Persist the order with the new card last, as the Card API's own
 			// add path does.
@@ -222,7 +235,7 @@ function intropage_add_panel_card(panel) {
 
 		reload_panel(reply.id, false, false);
 
-		return Promise.all([intropage_refresh_filterbar(), intropage_refresh_addpanel_select()]);
+		return Promise.all([intropage_refresh_filterbar(), intropage_refresh_addpanel_select(), intropage_refresh_palette()]);
 	}).catch(function(error) {
 		error = (error instanceof Error) ? error : new Error('add failed');
 		error.sent = true;
@@ -284,6 +297,147 @@ function intropage_refresh_addpanel_select() {
 		if (typeof applySkin === 'function') {
 			applySkin();
 		}
+	});
+}
+
+// Replace the panel palette's list with the current one from the server, so
+// a panel on the dashboard is no longer offered and a removed one is again.
+// The drawer stays open or closed and keeps its search.
+function intropage_refresh_palette() {
+	var old = $('#intropage_palette');
+
+	if (!old.length) {
+		return Promise.resolve();
+	}
+
+	var url = urlPath + 'plugins/intropage/intropage.php?header=false&intropage_action=palette&dashboard_id=' + dashboard_id;
+
+	return Promise.resolve($.get(url)).then(function(data) {
+		var palette = $($.parseHTML(String(data).trim())).filter('#intropage_palette');
+
+		if (!palette.length) {
+			throw new Error('no palette returned');
+		}
+
+		var search  = $('#intropage_palette_search').val() || '';
+		var focused = $.contains(old[0], document.activeElement);
+
+		palette.prop('hidden', old.prop('hidden'));
+		palette.css({ 'background-color': old.css('background-color'), top: old.css('top') });
+		old.replaceWith(palette);
+
+		$('#intropage_palette_search').val(search);
+		intropage_filter_palette(search);
+
+		// the added panel's button is gone; keep the keyboard in the drawer
+		if (focused && !palette.prop('hidden')) {
+			$('#intropage_palette_search').trigger('focus');
+		}
+	});
+}
+
+// Open or close the panel palette; open (true/false) or toggle when omitted.
+function intropage_toggle_palette(open) {
+	var palette = $('#intropage_palette');
+
+	if (open === undefined) {
+		open = palette.prop('hidden');
+	}
+
+	// Cacti's fixed page header and breadcrumb bar stack above the page
+	// content, so the drawer starts below them rather than under them.
+	var top = 0;
+
+	$('.cactiPageHead, .breadCrumbBar').each(function() {
+		top = Math.max(top, this.getBoundingClientRect().bottom);
+	});
+
+	palette.css({ 'background-color': $('body').css('background-color'), top: top + 'px' });
+	palette.prop('hidden', !open);
+	$('#intropage_palette_open').attr('aria-expanded', open ? 'true' : 'false');
+
+	if (open) {
+		$('#intropage_palette_search').trigger('focus');
+	} else {
+		$('#intropage_palette_open').trigger('focus');
+	}
+}
+
+// Show only the palette panels whose name, description or category holds the
+// search text, hide categories left empty and say so when nothing matches.
+function intropage_filter_palette(text) {
+	var term  = String(text || '').trim().toLowerCase();
+	var shown = 0;
+
+	$('#intropage_palette .intropage_palette_group').each(function() {
+		var group   = $(this);
+		var visible = 0;
+
+		group.find('.intropage_palette_item').each(function() {
+			var match = term === '' || String($(this).attr('data-search') || '').indexOf(term) !== -1;
+
+			$(this).prop('hidden', !match);
+			visible += match ? 1 : 0;
+		});
+
+		group.prop('hidden', visible === 0);
+		shown += visible;
+	});
+
+	$('#intropage_palette .intropage_palette_empty').prop('hidden', shown > 0);
+}
+
+// The palette value of the panel being dragged onto the dashboard, or null.
+var intropage_palette_drag = null;
+
+// Wire the panel palette once per page: the toolbar button and Escape open
+// and close it, the search box filters it, and each panel (a button, so
+// Enter works too) adds itself on click or when dropped onto the dashboard.
+function intropage_init_palette() {
+	$(document).off('.intropagePalette')
+	.on('click.intropagePalette', '#intropage_palette_open', function(event) {
+		event.preventDefault();
+		intropage_toggle_palette();
+	}).on('click.intropagePalette', '.intropage_palette_close', function() {
+		intropage_toggle_palette(false);
+	}).on('keydown.intropagePalette', function(event) {
+		if (event.key === 'Escape' && $('#intropage_palette').is(':visible')) {
+			intropage_toggle_palette(false);
+		}
+	}).on('input.intropagePalette', '#intropage_palette_search', function() {
+		intropage_filter_palette($(this).val());
+	}).on('click.intropagePalette', '.intropage_palette_item', function() {
+		intropage_add_panel_value(String($(this).attr('data-panel')), null);
+	}).on('dragstart.intropagePalette', '.intropage_palette_item', function(event) {
+		intropage_palette_drag = String($(this).attr('data-panel'));
+
+		event.originalEvent.dataTransfer.effectAllowed = 'copy';
+		event.originalEvent.dataTransfer.setData('text/plain', intropage_palette_drag);
+
+		$('#main_container').addClass('intropage_drop_target');
+	}).on('dragend.intropagePalette', '.intropage_palette_item', function() {
+		intropage_palette_drag = null;
+
+		$('#main_container').removeClass('intropage_drop_target');
+	}).on('dragover.intropagePalette', '#main_container', function(event) {
+		if (intropage_palette_drag !== null) {
+			event.preventDefault();
+			event.originalEvent.dataTransfer.dropEffect = 'copy';
+		}
+	}).on('drop.intropagePalette', '#main_container', function(event) {
+		if (intropage_palette_drag === null) {
+			return;
+		}
+
+		var panel  = intropage_palette_drag;
+		var before = $(event.target).closest('#panel_container > li.grid_item')[0] || null;
+
+		event.preventDefault();
+		intropage_palette_drag = null;
+
+		$('#main_container').removeClass('intropage_drop_target');
+
+		intropage_add_panel_value(panel, before);
 	});
 }
 
@@ -448,6 +602,8 @@ function initPage() {
 
 	intropage_init_filters();
 
+	intropage_init_palette();
+
 	$('.article').hide();
 
 	$('.quarter-panel').css('width', intropage_panel_quarter_width);
@@ -510,7 +666,7 @@ function initPage() {
 				var request = Promise.resolve($.post(redirectPage, drop));
 
 				request.then(function() {
-					return Promise.all([intropage_refresh_addpanel_select(), intropage_refresh_filterbar()]);
+					return Promise.all([intropage_refresh_addpanel_select(), intropage_refresh_filterbar(), intropage_refresh_palette()]);
 				}).then(function() {
 					resizeGraphsPanel();
 					resizeCharts();
@@ -529,6 +685,8 @@ function initPage() {
 		};
 
 		CactiCards.init(panelGrid, intropage_cards_adapter);
+
+		intropage_init_edge_resize();
 	}
 
 	// enable/disable move panel/copy text
@@ -1019,6 +1177,178 @@ function resizeChartWhenRendered(panel_id) {
 // the initial or automatic reload still running when the filter changed) is
 // dropped so it cannot overwrite the newer result.
 var intropage_reload_generation = {};
+
+// The width part of the grid span class (panel_<rows>_<width>) for each width
+// a panel can be dragged to.
+var intropage_width_spans = { quarter: '1', half: '2', full: 'full' };
+
+// Give every card on the dashboard its resize handles: the right edge
+// changes the width, the bottom edge the rows and the corner both. A card
+// whose height is fixed (no grow or shrink tool) resizes in width only.
+function intropage_init_edge_resize() {
+	$('#panel_container > li.grid_item').each(function() {
+		var card = $(this);
+
+		if (card.children('.intropage_resize_edge').length) {
+			return;
+		}
+
+		card.addClass('intropage_resizable');
+
+		$.each(['e', 's', 'se'], function(index, axis) {
+			$('<span class="intropage_resize_edge" aria-hidden="true"></span>')
+				.addClass('intropage_resize_' + axis)
+				.attr('data-axis', axis)
+				.attr('title', typeof intropage_text_resize === 'string' ? intropage_text_resize : '')
+				.appendTo(card);
+		});
+	});
+
+	$('#panel_container').off('pointerdown.intropageResize')
+		.on('pointerdown.intropageResize', '.intropage_resize_edge', function(event) {
+			intropage_start_edge_resize(this, event.originalEvent);
+		});
+}
+
+// The grid size a drag to (x, y) gives a card: the width is the nearest whole
+// number of columns, mapped to quarter (one column), half (two up to all but
+// one) or full (every column), and the rows the nearest multiple of the
+// card's row height, 1 up to the card's most rows (3 unless data-height-max).
+function intropage_snap_size(metrics, x, y) {
+	var span = Math.round((x - metrics.left + metrics.gap) / (metrics.track + metrics.gap));
+	var rows = Math.round((y - metrics.top) / metrics.rowUnit);
+
+	span = Math.max(1, Math.min(metrics.columns, span));
+	rows = Math.max(1, Math.min(metrics.maxRows, rows));
+
+	return {
+		width: span >= metrics.columns ? 'full' : (span >= 2 ? 'half' : 'quarter'),
+		rows: rows
+	};
+}
+
+// Drag a card edge: the card snaps to the size under the pointer while
+// dragging, and on release the new size is saved for this dashboard.
+function intropage_start_edge_resize(handle, event) {
+	var $card = $(handle).closest('li.grid_item');
+	var grid  = document.getElementById('panel_container');
+	var parts = ($card.attr('class') || '').match(/panel_(\d)_(\d|full)\b/);
+
+	if (!parts || !grid || event.button !== 0) {
+		return;
+	}
+
+	// a handle never starts a text selection, even when it cannot resize
+	event.preventDefault();
+
+	var style   = getComputedStyle(grid);
+	var tracks  = style.gridTemplateColumns.split(' ').filter(function(track) { return track !== ''; });
+	var rect    = $card[0].getBoundingClientRect();
+	var axis    = $(handle).attr('data-axis');
+	var from    = { rows: parseInt(parts[1], 10), span: parts[2] };
+	var metrics = {
+		left: rect.left,
+		top: rect.top,
+		columns: tracks.length,
+		track: parseFloat(tracks[0]) || rect.width,
+		gap: parseFloat(style.columnGap) || 0,
+		rowUnit: rect.height / from.rows,
+		maxRows: parseInt($card.attr('data-height-max') || '3', 10)
+	};
+
+	// Below three columns (narrow screens) every width spans the whole row.
+	var sizeWidth  = axis !== 's' && metrics.columns >= 3;
+	var sizeHeight = axis !== 'e' && $card.find('[data-tool="grow"], [data-tool="shrink"]').length > 0;
+
+	if (!sizeWidth && !sizeHeight) {
+		return;
+	}
+
+	event.stopPropagation();
+
+	var size = { width: null, rows: from.rows };
+
+	function move(e) {
+		var snap = intropage_snap_size(metrics, e.clientX, e.clientY);
+
+		size.width = sizeWidth ? snap.width : null;
+		size.rows  = sizeHeight ? snap.rows : from.rows;
+
+		intropage_set_span($card, size.rows, size.width ? intropage_width_spans[size.width] : from.span);
+	}
+
+	function end(e) {
+		document.removeEventListener('pointermove', move);
+		document.removeEventListener('pointerup', end);
+		document.removeEventListener('pointercancel', end);
+		$card.removeClass('intropage_resizing');
+
+		// a cancelled drag (the browser took the gesture) puts the card back
+		if (e.type === 'pointercancel') {
+			intropage_set_span($card, from.rows, from.span);
+		} else {
+			intropage_finish_edge_resize($card, from, size);
+		}
+	}
+
+	$card.addClass('intropage_resizing');
+
+	document.addEventListener('pointermove', move);
+	document.addEventListener('pointerup', end);
+	document.addEventListener('pointercancel', end);
+}
+
+// Give a card the grid span class of the given rows and width part.
+function intropage_set_span($card, rows, span) {
+	$card.removeClass(function(index, names) {
+		return (names.match(/\bpanel_\d_(\d|full)\b/g) || []).join(' ');
+	}).addClass('panel_' + rows + '_' + span);
+}
+
+// Save an edge resize. The width is posted as one change and the rows as grow
+// or shrink steps from the old height through intropage_card_resize(), the
+// same path as the card's own tools, which also reloads the panel.
+function intropage_finish_edge_resize($card, from, size) {
+	var id       = $card.attr('id');
+	var panel_id = String(id).split('_').pop();
+	var span     = size.width ? intropage_width_spans[size.width] : from.span;
+	var steps    = size.rows - from.rows;
+	var url      = urlPath + 'plugins/intropage/intropage.php';
+	var chain    = Promise.resolve();
+
+	// Back to the old rows, so each grow or shrink step moves one row.
+	intropage_set_span($card, from.rows, span);
+
+	if (span !== from.span) {
+		chain = Promise.resolve($.post(url, {
+			header: 'false',
+			intropage_action: 'width_' + size.width,
+			panel_id: panel_id,
+			dashboard_id: dashboard_id,
+			__csrf_magic: csrfMagicToken
+		})).catch(function(data) {
+			intropage_set_span($card, from.rows, from.span);
+			getPresentHTTPErrorOrRedirect(data, url);
+
+			throw new Error('width not saved');
+		});
+	}
+
+	for (var i = 0; i < Math.abs(steps); i++) {
+		chain = chain.then(function() {
+			return intropage_card_resize(id, steps > 0 ? 'grow' : 'shrink', $card[0]);
+		});
+	}
+
+	return chain.then(function() {
+		if (steps === 0 && span !== from.span) {
+			return reload_panel(panel_id, false, false);
+		}
+	}).then(function() {
+		resizeGraphsPanel();
+		resizeCharts();
+	}, function() {});
+}
 
 function reload_panel(panel_id, forced_update, refresh) {
 	var generation = (intropage_reload_generation[panel_id] || 0) + 1;

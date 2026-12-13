@@ -158,6 +158,33 @@ function intropage_placement_height_column(): array {
 }
 
 /**
+ * Describes the per-dashboard width column of
+ * plugin_intropage_panel_dashboard: 'quarter-panel', 'half-panel' or
+ * 'full-panel', set when the user resizes a panel by its edge. NULL means the
+ * placement uses the width of the panel's definition.
+ *
+ * @return array The column definition for the plugin table API.
+ */
+function intropage_placement_width_column(): array {
+	return ['name' => 'width', 'type' => 'varchar(20)', 'NULL' => true];
+}
+
+/**
+ * Upgrade step for per-dashboard panel widths: adds the width column to
+ * plugin_intropage_panel_dashboard. A no-op once the column exists or when
+ * the table is missing.
+ *
+ * @return void
+ */
+function intropage_upgrade_placement_width(): void {
+	if (!db_table_exists('plugin_intropage_panel_dashboard') || db_column_exists('plugin_intropage_panel_dashboard', 'width')) {
+		return;
+	}
+
+	api_plugin_db_add_column('intropage', 'plugin_intropage_panel_dashboard', intropage_placement_width_column());
+}
+
+/**
  * Upgrade step for per-dashboard layouts: adds the height column to
  * plugin_intropage_panel_dashboard and seeds every existing placement with
  * the height of its panel data row, and with the panel's priority where the
@@ -246,6 +273,7 @@ function intropage_initialize_database(): void {
 	$data['columns'][] = ['name' => 'dashboard_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'priority', 'type' => 'int(11)', 'NULL' => false, 'default' => 0];
 	$data['columns'][] = intropage_placement_height_column();
+	$data['columns'][] = intropage_placement_width_column();
 	$data['type']      = 'InnoDB';
 	$data['primary']   = 'panel_id`, `user_id`, `dashboard_id';
 	$data['comment']   = 'panel x dashboard dependency';
@@ -594,6 +622,9 @@ function intropage_upgrade_database(): void {
 	// Self-guarded rather than tied to a version, so installs already recorded
 	// at the current version also gain per-dashboard layouts.
 	intropage_upgrade_layouts_per_dashboard();
+
+	// Per-dashboard widths set by resizing a panel by its edge; self-guarded.
+	intropage_upgrade_placement_width();
 
 	// Cache of transient renders: its own self-guarded step.
 	if (!db_table_exists('plugin_intropage_panel_render_cache')) {

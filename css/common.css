@@ -640,3 +640,151 @@
 .pulseEmpty {
 	padding: 8px 6px;
 }
+
+/* Panel palette: the side drawer listing the panels a user can add. It sits
+   over the right of the page and follows the theme's card colours. */
+.intropage_palette {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 1000;
+	box-sizing: border-box;
+	width: min(320px, 100vw);
+	padding: 12px;
+	overflow-y: auto;
+	border-left: 1px solid var(--cc-border, #cbd8d1);
+	box-shadow: -4px 0 16px rgba(0, 0, 0, 0.18);
+	color: var(--cc-text, #23362f);
+	text-align: left;
+}
+
+.intropage_palette[hidden],
+.intropage_palette [hidden] {
+	display: none;
+}
+
+.intropage_palette_head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.intropage_palette_head h2 {
+	margin: 0;
+	font-size: 15px;
+}
+
+.intropage_palette_close {
+	padding: 4px 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.intropage_palette_search {
+	box-sizing: border-box;
+	width: 100%;
+	margin: 10px 0 4px;
+	padding: 5px 8px;
+}
+
+.intropage_palette_hint,
+.intropage_palette_empty {
+	margin: 4px 0 8px;
+	font-size: 12px;
+	opacity: 0.8;
+}
+
+.intropage_palette_group h3 {
+	margin: 12px 0 6px;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	opacity: 0.75;
+}
+
+.intropage_palette_item {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-bottom: 6px;
+	padding: 6px 8px;
+	border: 1px solid var(--cc-border, #cbd8d1);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--cc-text, #23362f) 4%, var(--cc-card, #fff));
+	color: inherit;
+	text-align: left;
+	cursor: grab;
+}
+
+.intropage_palette_item:hover,
+.intropage_palette_item:focus-visible {
+	border-color: currentColor;
+}
+
+.intropage_palette_name {
+	display: block;
+	font-weight: 600;
+}
+
+.intropage_palette_desc {
+	display: block;
+	margin-top: 2px;
+	font-size: 11px;
+	opacity: 0.8;
+}
+
+/* The dashboard while a palette panel is dragged over it. */
+#main_container.intropage_drop_target {
+	outline: 2px dashed var(--cc-border, #cbd8d1);
+	outline-offset: 2px;
+}
+
+/* Edge resize handles: the right edge sets the width, the bottom edge the
+   rows and the corner both. They only position themselves on the card. */
+.intropage_resizable {
+	position: relative;
+}
+
+.intropage_resize_edge {
+	position: absolute;
+	z-index: 2;
+	/* a touch drag on a handle resizes instead of scrolling the page */
+	touch-action: none;
+}
+
+.intropage_resize_e {
+	top: 0;
+	right: 0;
+	bottom: 8px;
+	width: 6px;
+	cursor: ew-resize;
+}
+
+.intropage_resize_s {
+	right: 8px;
+	bottom: 0;
+	left: 0;
+	height: 6px;
+	cursor: ns-resize;
+}
+
+.intropage_resize_se {
+	right: 0;
+	bottom: 0;
+	width: 10px;
+	height: 10px;
+	cursor: nwse-resize;
+}
+
+.intropage_resizable:hover .intropage_resize_se {
+	background: linear-gradient(135deg, transparent 50%, var(--cc-border, #cbd8d1) 50%);
+}
+
+.intropage_resizing {
+	opacity: 0.85;
+	user-select: none;
+}
