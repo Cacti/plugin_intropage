@@ -2,6 +2,7 @@
 
 --- develop ---
 
+* issue#531: Step the dashboard panel grid down on narrower screens again: 3 columns up to 1200px, 2 up to 960px and one panel per row up to 760px, in the standard and dense layouts, with full-width panels spanning the row and row spans kept
 * security#530: Record each user's Threshold trend with that user's own graph permissions when the poller collects trends for all users
 * security#529: Clear cached permission and user-setting data between users when the poller renders per-user panels
 * feature#508: Add a full-width panel size and a dense layout that each dashboard can switch to from the Actions list, with tighter gaps, aligned rows, 4 or 6 columns and Card API colours mapped for Midwinter
