@@ -36,6 +36,10 @@ function intropage_filter_router(string $kind, string $sql, array $params) {
 			return $f['owned'];
 		}
 
+		if ($has('FROM plugin_intropage_dashboard') && $has('MIN(dashboard_id)')) {
+			return $f['first'] ?? null;
+		}
+
 		if ($has('FROM plugin_config') && $has('directory = ?')) {
 			return '1';
 		}
@@ -134,6 +138,8 @@ beforeEach(function () {
 	$GLOBALS['__flt_calls']      = [];
 	$_SESSION['sess_user_id']    = 7;
 	$_REQUEST                    = [];
+
+	unset($_SESSION['intropage_filters']);
 
 	$GLOBALS['__flt'] = [
 		'owned'        => '1',
@@ -335,15 +341,75 @@ describe('filter persistence', function () {
 		expect($GLOBALS['__test_db_calls'])->toBe([]);
 	});
 
-	it('saves through the filter action only on the user\'s own dashboard', function () {
+	it('sets the filter action\'s value for the session only, on the user\'s own dashboard', function () {
 		$GLOBALS['__test_request'] = ['dashboard_id' => '2', 'name' => 'site', 'value' => '4'];
 
-		expect(json_decode(intropage_action_filter(7), true))->toBe(['success' => true, 'value' => '4']);
+		expect(json_decode(intropage_action_filter(7), true))->toBe(['success' => true, 'value' => '4'])
+			->and($_SESSION['intropage_filters'][2])->toBe(['site' => [4]]);
+
+		$GLOBALS['__flt']['owned'] = '0';
+		$GLOBALS['__test_request'] = ['dashboard_id' => '3', 'name' => 'site', 'value' => '2'];
+
+		expect(json_decode(intropage_action_filter(7), true))->toBe(['success' => false])
+			->and($_SESSION['intropage_filters'])->not->toHaveKey(3);
+		expect(intropage_filter_writes('INSERT INTO plugin_intropage_dashboard_filter'))->toBe([]);
+	});
+
+	it('applies the session values over the saved ones for the session user only', function () {
+		$GLOBALS['__flt']['saved']  = [['name' => 'site', 'value' => '3']];
+		$_SESSION['intropage_filters'] = [1 => ['site' => [4]]];
+
+		expect(intropage_get_dashboard_filters(7, 1))->toBe(['site' => [4]])
+			->and(intropage_get_dashboard_filters(8, 1))->toBe(['site' => [3]]);
+	});
+
+	it('saves the session values of a dashboard for later sessions', function () {
+		$GLOBALS['__test_request']     = ['dashboard_id' => '2'];
+		$_SESSION['intropage_filters'] = [2 => ['site' => [4]], 3 => ['site' => [2]]];
+
+		expect(json_decode(intropage_action_save_filters(7), true))->toBe(['success' => true]);
+
+		expect(intropage_filter_writes('INSERT INTO plugin_intropage_dashboard_filter')[0]['params'])->toBe([7, 2, 'site', '4'])
+			->and($_SESSION['intropage_filters'])->toBe([3 => ['site' => [2]]]);
+	});
+
+	it('sets only the dashboard shown first after login as the default', function () {
+		$GLOBALS['__test_user_settings'] = [];
+		$GLOBALS['__test_request']       = ['dashboard_id' => '2'];
+		$_SESSION['intropage_filters']   = [2 => ['site' => [4]]];
+
+		expect(json_decode(intropage_action_set_default(7), true))->toBe(['success' => true])
+			->and($GLOBALS['__test_user_settings'])->toBe([['intropage_default_dashboard', 2]])
+			->and($GLOBALS['__test_db_calls'])->toBe([])
+			->and($_SESSION['intropage_filters'])->toBe([2 => ['site' => [4]]]);
+	});
+
+	it('refuses to save or default another user\'s dashboard', function () {
+		$GLOBALS['__test_user_settings'] = [];
+		$GLOBALS['__test_request']       = ['dashboard_id' => '2'];
+		$GLOBALS['__flt']['owned']       = '0';
+		$_SESSION['intropage_filters']   = [2 => ['site' => [4]]];
+
+		expect(json_decode(intropage_action_set_default(7), true))->toBe(['success' => false])
+			->and(json_decode(intropage_action_save_filters(7), true))->toBe(['success' => false])
+			->and($GLOBALS['__test_db_calls'])->toBe([])
+			->and($GLOBALS['__test_user_settings'])->toBe([]);
+	});
+
+	it('opens the saved default dashboard while the user has it, else the first', function () {
+		$GLOBALS['__test_user_setting']['intropage_default_dashboard'] = '3';
+		$GLOBALS['__flt']['first']                                     = '2';
+
+		expect(intropage_default_dashboard(7))->toBe(3);
 
 		$GLOBALS['__flt']['owned'] = '0';
 
-		expect(json_decode(intropage_action_filter(7), true))->toBe(['success' => false]);
-		expect(intropage_filter_writes('INSERT INTO plugin_intropage_dashboard_filter'))->toHaveCount(1);
+		expect(intropage_default_dashboard(7))->toBe(2);
+
+		unset($GLOBALS['__test_user_setting']['intropage_default_dashboard']);
+		$GLOBALS['__flt']['first'] = null;
+
+		expect(intropage_default_dashboard(7))->toBe(1);
 	});
 
 	it('reads the saved values once per request until they change', function () {

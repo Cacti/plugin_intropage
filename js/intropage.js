@@ -510,6 +510,37 @@ function timeSpan() {
 	}
 }
 
+// Run a toolbar button's action (savefilters, setdefault) for this dashboard;
+// the button briefly confirms the result.
+function intropage_button_action(button, action) {
+	var label = button.val();
+
+	button.prop('disabled', true);
+
+	$.post(urlPath + 'plugins/intropage/intropage.php', {
+		header: 'false',
+		intropage_action: action,
+		dashboard_id: dashboard_id,
+		__csrf_magic: csrfMagicToken
+	}).done(function(data) {
+		var reply;
+
+		try {
+			reply = intropage_parse_reply(data);
+		} catch (error) {
+			reply = null;
+		}
+
+		button.val(reply ? intropage_text_saved : intropage_text_not_saved);
+	}).fail(function() {
+		button.val(intropage_text_not_saved);
+	}).always(function() {
+		setTimeout(function() {
+			button.val(label).prop('disabled', false);
+		}, 2000);
+	});
+}
+
 function load_dashboard(id) {
 	var url = redirectPage + '?dashboard_id=' + id;
 
@@ -573,6 +604,15 @@ function initPage() {
 	$('#intropage_dashboard').off().on('change', function() {
 		clearAllTimeouts();
 		load_dashboard($(this).val());
+	});
+
+	$('#intropage_set_default').off().on('click', function() {
+		intropage_button_action($(this), 'setdefault');
+	});
+
+	// the Save button is part of the filter bar, which is redrawn in place
+	$(document).off('click.intropageSave').on('click.intropageSave', '#intropage_save_filters', function() {
+		intropage_button_action($(this), 'savefilters');
 	});
 
 	$('#intropage_addpanel').off().on('change', function() {

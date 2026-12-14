@@ -330,6 +330,13 @@ function intropage_get_dashboard_filters(int $user_id, int $dashboard_id): array
 				$filters[$row['name']] = intropage_numeric_list_value($row['value'], $catalog[$row['name']]['default']);
 			}
 		}
+
+		// values chosen in this session apply over the saved defaults
+		foreach (intropage_session_dashboard_filters($user_id, $dashboard_id) as $name => $list) {
+			if (isset($catalog[$name])) {
+				$filters[$name] = $list;
+			}
+		}
 	}
 
 	$GLOBALS['intropage_dashboard_filters'][$key] = $filters;
@@ -338,18 +345,36 @@ function intropage_get_dashboard_filters(int $user_id, int $dashboard_id): array
 }
 
 /**
- * Saves one filter value of a user's dashboard. The name must be in the
+ * Returns the filter values chosen in this session for a dashboard of the
+ * session user. They apply over the saved values until the user saves them
+ * or the session ends.
+ *
+ * @param int $user_id      The user owning the dashboard.
+ * @param int $dashboard_id The dashboard.
+ *
+ * @return array Map of filter name => list of integers.
+ */
+function intropage_session_dashboard_filters(int $user_id, int $dashboard_id): array {
+	if ((int) ($_SESSION['sess_user_id'] ?? 0) !== $user_id || !isset($_SESSION['intropage_filters'][$dashboard_id]) || !is_array($_SESSION['intropage_filters'][$dashboard_id])) {
+		return [];
+	}
+
+	return $_SESSION['intropage_filters'][$dashboard_id];
+}
+
+/**
+ * Validates one filter value of a user's dashboard. The name must be in the
  * catalog and the value a numeric list (comma separated string or array);
- * an empty value or one containing -1 is saved as -1 (no filter).
+ * an empty value or one containing -1 becomes -1 (no filter).
  *
  * @param int    $user_id      The user owning the dashboard.
  * @param int    $dashboard_id The dashboard.
  * @param string $name         The filter name.
  * @param mixed  $value        The selected values.
  *
- * @return array|false The saved list of integers, or false when rejected.
+ * @return array|false The list of integers, or false when rejected.
  */
-function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
+function intropage_validate_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
 	$catalog = intropage_filter_catalog();
 
 	if (!isset($catalog[$name]) || $dashboard_id <= 0 || !intropage_filters_available()) {
@@ -363,16 +388,39 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 	}
 
 	if (!cacti_sizeof($list) || in_array(-1, $list, true)) {
-		$list = [-1];
-	} elseif (!empty($catalog[$name]['scoped'])) {
+		return [-1];
+	}
+
+	if (!empty($catalog[$name]['scoped'])) {
 		// Only values the user is offered, e.g. devices the user may view.
 		$options = intropage_filter_options($name, $user_id, $dashboard_id);
 
-		foreach ($list as $value) {
-			if (!isset($options[$value])) {
+		foreach ($list as $item) {
+			if (!isset($options[$item])) {
 				return false;
 			}
 		}
+	}
+
+	return $list;
+}
+
+/**
+ * Saves one filter value of a user's dashboard as its default, validated by
+ * intropage_validate_dashboard_filter().
+ *
+ * @param int    $user_id      The user owning the dashboard.
+ * @param int    $dashboard_id The dashboard.
+ * @param string $name         The filter name.
+ * @param mixed  $value        The selected values.
+ *
+ * @return array|false The saved list of integers, or false when rejected.
+ */
+function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
+	$list = intropage_validate_dashboard_filter($user_id, $dashboard_id, $name, $value);
+
+	if ($list === false) {
+		return false;
 	}
 
 	db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
@@ -384,6 +432,135 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id], $GLOBALS['intropage_filter_options']);
 
 	return $list;
+}
+
+/**
+ * Sets one filter value of the session user's dashboard for this session
+ * only, validated by intropage_validate_dashboard_filter().
+ *
+ * @param int    $user_id      The session user owning the dashboard.
+ * @param int    $dashboard_id The dashboard.
+ * @param string $name         The filter name.
+ * @param mixed  $value        The selected values.
+ *
+ * @return array|false The list of integers, or false when rejected.
+ */
+function intropage_set_session_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
+	if ((int) ($_SESSION['sess_user_id'] ?? 0) !== $user_id) {
+		return false;
+	}
+
+	$list = intropage_validate_dashboard_filter($user_id, $dashboard_id, $name, $value);
+
+	if ($list === false) {
+		return false;
+	}
+
+	$_SESSION['intropage_filters'][$dashboard_id][$name] = $list;
+
+	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id], $GLOBALS['intropage_filter_options']);
+
+	return $list;
+}
+
+/**
+ * Returns the dashboard a user sees first after logging in: the one set with
+ * the Default button while the user still has it, else the user's first
+ * dashboard.
+ *
+ * @param int $user_id The user.
+ *
+ * @return int The dashboard id.
+ */
+function intropage_default_dashboard(int $user_id): int {
+	$default = (int) read_user_setting('intropage_default_dashboard', 0, false, $user_id);
+
+	if ($default > 0) {
+		$owned = db_fetch_cell_prepared('SELECT COUNT(*)
+			FROM plugin_intropage_dashboard
+			WHERE user_id = ?
+			AND dashboard_id = ?',
+			[$user_id, $default]);
+
+		if ($owned > 0) {
+			return $default;
+		}
+	}
+
+	$first = (int) db_fetch_cell_prepared('SELECT MIN(dashboard_id)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?',
+		[$user_id]);
+
+	return $first > 0 ? $first : 1;
+}
+
+/**
+ * Handles intropage_action=savefilters: saves the filter values that apply
+ * now to the posted dashboard of the current user as the values the
+ * dashboard opens with in later sessions.
+ *
+ * @param int $user_id The current user.
+ *
+ * @return string A JSON reply: {"success":true} or {"success":false}.
+ */
+function intropage_action_save_filters(int $user_id): string {
+	$dashboard_id = intropage_owned_request_dashboard($user_id);
+
+	if ($dashboard_id === 0) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	foreach (intropage_effective_dashboard_filters($user_id, $dashboard_id) as $name => $list) {
+		intropage_save_dashboard_filter($user_id, $dashboard_id, $name, $list);
+	}
+
+	unset($_SESSION['intropage_filters'][$dashboard_id], $GLOBALS['intropage_dashboard_filters'], $GLOBALS['intropage_filter_options']);
+
+	return (string) json_encode(['success' => true]);
+}
+
+/**
+ * Handles intropage_action=setdefault: makes the posted dashboard the one the
+ * current user sees first after logging in.
+ *
+ * @param int $user_id The current user.
+ *
+ * @return string A JSON reply: {"success":true} or {"success":false}.
+ */
+function intropage_action_set_default(int $user_id): string {
+	$dashboard_id = intropage_owned_request_dashboard($user_id);
+
+	if ($dashboard_id === 0) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	set_user_setting('intropage_default_dashboard', $dashboard_id, $user_id);
+
+	return (string) json_encode(['success' => true]);
+}
+
+/**
+ * Returns the posted dashboard_id when the dashboard belongs to the user.
+ *
+ * @param int $user_id The user.
+ *
+ * @return int The dashboard id, or 0 when it is not the user's.
+ */
+function intropage_owned_request_dashboard(int $user_id): int {
+	$dashboard_id = (int) get_filter_request_var('dashboard_id');
+
+	if ($dashboard_id <= 0) {
+		return 0;
+	}
+
+	$owned = db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?
+		AND dashboard_id = ?',
+		[$user_id, $dashboard_id]);
+
+	return $owned > 0 ? $dashboard_id : 0;
 }
 
 /**
@@ -713,16 +890,25 @@ function intropage_filter_toolbar(int $user_id, int $dashboard_id): string {
  * @param int $user_id      The user owning the dashboard.
  * @param int $dashboard_id The dashboard.
  *
- * @return string The <span id='intropage_filterbar'> markup.
+ * @return string The <span id='intropage_filterbar'> markup, with a Save
+ *                button when the dashboard has filters.
  */
 function intropage_filter_bar(int $user_id, int $dashboard_id): string {
-	return "<span id='intropage_filterbar'>" . intropage_filter_toolbar($user_id, $dashboard_id) . '</span>';
+	$toolbar = intropage_filter_toolbar($user_id, $dashboard_id);
+
+	if ($toolbar !== '') {
+		$toolbar .= "<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_save_filters' value='" . __esc('Save', 'intropage') . "'" .
+			" title='" . __esc('Save the Site and Device filters of this dashboard. Changes you do not save last until you log out.', 'intropage') . "'>&nbsp;";
+	}
+
+	return "<span id='intropage_filterbar'>" . $toolbar . '</span>';
 }
 
 /**
- * Handles intropage_action=filter: saves a dashboard filter value posted by
- * the toolbar multi-select for the current user, after checking that the
- * dashboard is theirs.
+ * Handles intropage_action=filter: sets a dashboard filter value posted by
+ * the toolbar multi-select for the rest of the current user's session, after
+ * checking that the dashboard is theirs. The Save button keeps it for later
+ * sessions.
  *
  * @param int $user_id The current user.
  *
@@ -738,7 +924,7 @@ function intropage_action_filter(int $user_id): string {
 		AND dashboard_id = ?',
 		[$user_id, $dashboard_id]);
 
-	$saved = ($owned > 0) ? intropage_save_dashboard_filter($user_id, $dashboard_id, $name, get_nfilter_request_var('value')) : false;
+	$saved = ($owned > 0) ? intropage_set_session_dashboard_filter($user_id, $dashboard_id, $name, get_nfilter_request_var('value')) : false;
 
 	if ($saved === false) {
 		return (string) json_encode(['success' => false]);

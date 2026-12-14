@@ -1016,6 +1016,18 @@ function intropage_actions(): void {
 			print intropage_action_filter((int) $_SESSION['sess_user_id']);
 			exit;
 			// @codeCoverageIgnoreEnd
+		case 'setdefault':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_set_default().
+			// @codeCoverageIgnoreStart
+			print intropage_action_set_default((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
+		case 'savefilters':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_save_filters().
+			// @codeCoverageIgnoreStart
+			print intropage_action_save_filters((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
 		case 'filterbar':
 			// Prints the filter bar and ends the request; the markup is unit-tested via intropage_filter_bar().
 			// @codeCoverageIgnoreStart

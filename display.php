@@ -87,8 +87,9 @@ function display_information(): bool {
 	if (get_filter_request_var('dashboard_id') > 0) {
 		$_SESSION['dashboard_id'] = get_filter_request_var('dashboard_id');
 	} elseif (empty($_SESSION['dashboard_id'])) {
-		$_SESSION['dashboard_id'] = 1;
-		set_request_var('dashboard_id', 1);
+		// first visit of the session: the dashboard set with the Default button
+		$_SESSION['dashboard_id'] = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	} else {
 		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	}
@@ -235,6 +236,8 @@ function display_information(): bool {
 	// in a container that stays in place so adding or removing a panel can
 	// refresh it on its own
 	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
+
+	print "<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_set_default' value='" . __esc('Default', 'intropage') . "' title='" . __esc('Show this dashboard first when you log in. Until you log out, the Main Console returns to the dashboard you last used.', 'intropage') . "'>";
 
 	print '</div>';
 	print '<div class="float_right">';
@@ -581,6 +584,8 @@ function display_information(): bool {
 	var intropage_text_square_enable = '<?php print __esc('Show red/yellow/green square notifications', 'intropage'); ?>';
 
 	var intropage_text_data_error = <?php print json_encode(__('Error reading new data', 'intropage')); ?>;
+	var intropage_text_saved = <?php print json_encode(__('Saved', 'intropage')); ?>;
+	var intropage_text_not_saved = <?php print json_encode(__('Not saved', 'intropage')); ?>;
 	var intropage_text_close = <?php print json_encode(__('Close', 'intropage')); ?>;
 	var intropage_text_resize = <?php print json_encode(__('Drag to resize', 'intropage')); ?>;
 

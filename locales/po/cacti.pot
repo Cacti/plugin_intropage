@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-12-14 11:06-0500\n"
+"POT-Creation-Date: 2026-12-14 11:26-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Cacti Developers <developers@cacti.net>>\n"
 "Language-Team: Cacti Developers <developers@cacti.net>\n"
@@ -36,6 +36,10 @@ msgstr ""
 
 #: display.php
 msgid "Dashboard"
+msgstr ""
+
+#: display.php
+msgid "Show this dashboard first when you log in. Until you log out, the Main Console returns to the dashboard you last used."
 msgstr ""
 
 #: display.php
@@ -255,6 +259,14 @@ msgstr ""
 msgid "Error reading new data"
 msgstr ""
 
+#: display.php
+msgid "Saved"
+msgstr ""
+
+#: display.php
+msgid "Not saved"
+msgstr ""
+
 #: display.php includes/functions.php
 msgid "Close"
 msgstr ""
@@ -302,6 +314,14 @@ msgstr ""
 
 #: includes/filters.php
 msgid "# Selected"
+msgstr ""
+
+#: includes/filters.php
+msgid "Save"
+msgstr ""
+
+#: includes/filters.php
+msgid "Save the Site and Device filters of this dashboard. Changes you do not save last until you log out."
 msgstr ""
 
 #: includes/functions.php
