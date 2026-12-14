@@ -3,6 +3,7 @@
 --- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* feature: Switch dashboards with a dropdown instead of tabs
 
 --- 5.0.2 ---
 

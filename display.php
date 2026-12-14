@@ -222,16 +222,13 @@ function display_information(): bool {
 	// switch dahsboards and form
 	print '<div id="intropage_main">';
 	print '<div class="float_left">';
-	print "<div class='tabs'><nav><ul>";
+	print "<select id='intropage_dashboard' title='" . __esc('Dashboard', 'intropage') . "'>";
 
-	if (cacti_sizeof($dashboards)) {
-		foreach ($dashboards as $dbid => $db_name) {
-			print "<li><a class='tab pic" . ($dbid == $dashboard_id ? " selected'" : "'") .
-				" href='" . html_escape("$redirectPage?dashboard_id=$dbid&header=false") . "'>" . html_escape($db_name) . '</a></li>';
-		}
+	foreach ($dashboards as $dbid => $db_name) {
+		print "<option value='" . (int) $dbid . "'" . ($dbid == $dashboard_id ? " selected='selected'" : '') . '>' . html_escape($db_name) . '</option>';
 	}
 
-	print '</ul></nav></div>';
+	print '</select>';
 	print '</div>';
 	print '<div class="float_right">';
 

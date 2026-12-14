@@ -510,18 +510,22 @@ function timeSpan() {
 	}
 }
 
+function load_dashboard(id) {
+	var url = redirectPage + '?dashboard_id=' + id;
+
+	if (typeof loadUrl === 'function') {
+		loadUrl({ url: url });
+	} else {
+		url += '&header=false';
+		loadPageNoHeader(url);
+	}
+}
+
 function reload_page() {
 	clearAllTimeouts();
 
 	if (fullPage) {
-		var url = redirectPage+'?dashboard_id='+dashboard_id;
-
-		if (typeof loadUrl === 'function') {
-			loadUrl({ url: url });
-		} else {
-			url += '&header=false';
-			loadPageNoHeader(url);
-		}
+		load_dashboard(dashboard_id);
 	} else {
 		reload_all();
 	}
@@ -566,6 +570,11 @@ function intropage_reposition_dropdown() {
 }
 
 function initPage() {
+	$('#intropage_dashboard').off().on('change', function() {
+		clearAllTimeouts();
+		load_dashboard($(this).val());
+	});
+
 	$('#intropage_addpanel').off().on('change', function() {
 		addPanel();
 	});
