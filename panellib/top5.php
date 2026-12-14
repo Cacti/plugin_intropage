@@ -502,6 +502,20 @@ function top5_pollratio($panel, $user_id): void {
 
 // ------------------------------------ top5_worst_ping -----------------------------------------------------
 /**
+ * Apply the same saved dashboard context and device permissions as the card.
+ *
+ * @param string $panel_id The registered Top 5 panel name.
+ *
+ * @return array The viewer's device scope and host condition.
+ */
+function top5_detail_device_filter(string $panel_id): array {
+	$user_id = (int) $_SESSION['sess_user_id'];
+	$state   = intropage_panel_filter_state($panel_id, $user_id, intropage_request_dashboard_id());
+
+	return intropage_device_filter($user_id, 'AND id', $state['vars']);
+}
+
+/**
  * Detail-view renderer for the 'top5_ping' panel, showing an expanded
  * list of devices by worst ping response time. Called via the panel
  * definition's 'details_func' when the user opens the panel's detail
@@ -519,7 +533,7 @@ function top5_ping_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = intropage_device_filter($_SESSION['sess_user_id'], 'AND id');
+	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_ping');
 
 	if ($allowed_devices !== false || $simple_perms) {
 		$sql_worst_host = db_fetch_assoc("SELECT description, id, avg_time, cur_time
@@ -599,7 +613,7 @@ function top5_availability_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = intropage_device_filter($_SESSION['sess_user_id'], 'AND id');
+	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_availability');
 
 	if ($allowed_devices !== false || $simple_perms) {
 		$sql_worst_host = db_fetch_assoc("SELECT description, id, availability
@@ -676,7 +690,7 @@ function top5_polltime_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = intropage_device_filter($_SESSION['sess_user_id'], 'AND id');
+	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_polltime');
 
 	if ($allowed_devices !== false || $simple_perms) {
 		$sql_worst_host = db_fetch_assoc("SELECT id, description, polling_time
@@ -754,7 +768,7 @@ function top5_pollratio_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = intropage_device_filter($_SESSION['sess_user_id'], 'AND id');
+	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_pollratio');
 
 	if ($allowed_devices !== false || $simple_perms) {
 		$sql_worst_host = db_fetch_assoc("SELECT id, description, failed_polls,

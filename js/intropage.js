@@ -1065,7 +1065,7 @@ function intropage_card_resize(id, dir, card) {
 
 // Open a panel's details view in the shared modal dialog.
 function intropage_open_details(panel_id) {
-	var url = urlPath + 'plugins/intropage/intropage.php?action=details&panel_id=' + panel_id;
+	var url = urlPath + 'plugins/intropage/intropage.php?action=details&panel_id=' + panel_id + '&dashboard_id=' + dashboard_id;
 
 	$.get(url)
 	.done(function(data) {

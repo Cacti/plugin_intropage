@@ -137,3 +137,20 @@ test('a refused device shows the saved selection again and reloads no panel', as
 	await page.waitForTimeout(300);
 	expect(state.reloads).toEqual([]);
 });
+
+test('panel details request the dashboard open in this tab', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	await openDashboard(page, {});
+	const request = page.waitForRequest(req => new URL(req.url()).searchParams.get('action') === 'details');
+
+	await page.evaluate(() => {
+		window.dashboard_id = 4;
+		window.intropage_open_details(2);
+	});
+
+	const params = new URL((await request).url()).searchParams;
+
+	expect(params.get('panel_id')).toBe('2');
+	expect(params.get('dashboard_id')).toBe('4');
+});
