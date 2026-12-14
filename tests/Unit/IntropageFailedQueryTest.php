@@ -234,6 +234,13 @@ describe('permission forms', function () {
 });
 
 describe('permission saves', function () {
+	it('passes the save chain on for another tab', function () {
+		$GLOBALS['__test_request'] = ['tab' => 'general'];
+
+		expect(intropage_user_admin_user_save('chain'))->toBe('chain')
+			->and(intropage_user_group_admin_save('chain'))->toBe('chain')
+			->and($GLOBALS['__test_db_calls'])->toBe([]);
+	});
 	it('saves the user permissions and creates the rows of newly permitted panels', function () {
 		$GLOBALS['__test_columns']['plugin_intropage_user_auth.permissions'] = true;
 		$GLOBALS['__test_request'] = ['ntp_dns' => 'on', 'favourite_graph' => 'on'];
