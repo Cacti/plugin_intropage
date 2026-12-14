@@ -382,6 +382,15 @@ it('unregisters a panel and removes permissions', function () {
 	expect(intropage_unregister_panel('nope'))->toBeFalse();
 });
 
+it('keeps every row of a panel whose data rows cannot be read', function () {
+	$GLOBALS['__reg']['data_ids'] = false;
+
+	expect(intropage_unregister_panel('demo_panel'))->toBeFalse();
+
+	expect(intropage_reg_writes('DELETE FROM'))->toBe(array());
+	expect($GLOBALS['__test_cacti_log'][0])->toContain("Unable to read the data rows of panel 'demo_panel'");
+});
+
 it('unregisters every panel owned by a plugin', function () {
 	$GLOBALS['__reg']['exists']         = true;
 	$GLOBALS['__reg']['rows_by_plugin'] = array(
@@ -756,6 +765,16 @@ it('returns no disabled ids when the registration table is absent', function () 
 	expect(intropage_disabled_panel_ids())->toBe(array());
 });
 
+it('reports an unreadable disabled list as unknown and reads it again later', function () {
+	$GLOBALS['__reg']['disabled_rows'] = false;
+
+	expect(intropage_disabled_panel_ids())->toBeNull();
+
+	$GLOBALS['__reg']['disabled_rows'] = array(array('panel_id' => 'a'));
+
+	expect(intropage_disabled_panel_ids())->toBe(array('a'));
+});
+
 it('toggles a panel enabled flag', function () {
 	$GLOBALS['__reg']['exists'] = true;
 
@@ -779,6 +798,19 @@ it('excludes disabled panels from the panel library', function () {
 
 	expect($library)->not->toHaveKey('poller_info');
 	expect($library)->toHaveKey('poller_stat');
+});
+
+it('offers no panels while the disabled panels cannot be read', function () {
+	$GLOBALS['__reg']['disabled_rows']        = false;
+	$GLOBALS['intropage_panel_library_stale'] = true;
+	unset($_SESSION['intropage_panel_library']);
+
+	expect(initialize_panel_library())->toBe(array());
+	expect(isset($_SESSION['intropage_panel_library']))->toBeFalse();
+
+	$GLOBALS['__reg']['disabled_rows'] = array();
+
+	expect(initialize_panel_library())->toHaveKey('poller_info');
 });
 
 it('lets Intropage adopt a built-in id that a foreign plugin may not', function () {

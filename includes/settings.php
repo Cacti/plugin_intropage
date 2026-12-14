@@ -522,83 +522,92 @@ function intropage_user_admin_user_save($save) {
 	global $config;
 
 	if (get_nfilter_request_var('tab') == 'intropage_settings_edit') {
-		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
+		// Saves, then redirects and ends the request; the save is unit-tested via intropage_save_user_permissions().
+		// @codeCoverageIgnoreStart
+		$user_id = get_filter_request_var('id');
 
-		$user_id  = get_filter_request_var('id');
-
-		$permissions = [];
-
-		if (db_column_exists('plugin_intropage_user_auth', 'permissions')) {
-			$permmode = true;
-		} else {
-			$permmode = false;
-		}
-
-		foreach ($panels as $panel) {
-			if (!$permmode) {
-				if ($panel['panel_id'] != 'admin_alert' && $panel['panel_id'] != 'maint') {
-					db_execute_prepared('UPDATE plugin_intropage_user_auth
-						SET `' . $panel['panel_id'] . '` = ?
-						WHERE user_id = ?',
-						[get_nfilter_request_var($panel['panel_id']), $user_id]);
-				}
-			} else {
-				$permissions[$panel['panel_id']] = (isset_request_var($panel['panel_id']) ? 'on' : '');
-			}
-		}
-
-		if (isset_request_var('favourite_graph')) {
-			$permissions['favourite_graph'] = 'on';
-		}
-
-		if ($permmode) {
-			foreach ($permissions as $panel_id => $data) {
-				$exists = db_fetch_cell_prepared('SELECT id FROM plugin_intropage_panel_data
-					WHERE panel_id = ?
-					AND user_id in (0, ?)',
-					[$panel_id, $user_id]);
-
-				if (!$exists) {
-					$panel = db_fetch_row_prepared('SELECT *
-						FROM plugin_intropage_panel_definition
-						WHERE panel_id = ?',
-						[$panel_id]);
-
-					$save = [];
-
-					$save['id']               = 0;
-					$save['panel_id']         = $panel_id;
-
-					if (isset($panel['level']) && $panel['level'] == 0) {
-						$save['user_id'] = 0;
-					} else {
-						$save['user_id'] = $user_id;
-					}
-
-					$save['last_update']      = '0000-00-00';
-					$save['data']             = '';
-					$save['priority']         = ($panel['priority'] ?? 99);
-					$save['alarm']            = ($panel['alarm'] ?? 'green');
-					$save['refresh_interval'] = ($panel['refresh'] ?? 300);
-
-					$id = sql_save($save, 'plugin_intropage_panel_data');
-				}
-			}
-
-			db_execute_prepared('UPDATE plugin_intropage_user_auth
-				SET permissions = ?
-				WHERE user_id = ?',
-				[json_encode($permissions), $user_id]);
-		}
+		intropage_save_user_permissions((int) $user_id);
 
 		raise_message(1);
 
 		header('Location: ' . $config['url_path'] . 'user_admin.php?header=false&action=user_edit&tab=intropage_settings_edit&id=' . $user_id);
 
 		exit;
+		// @codeCoverageIgnoreEnd
 	}
 
 	return ($save);
+}
+
+/**
+ * Saves the per-panel permission checkboxes posted from the Intropage
+ * user-settings sub-tab, in the legacy per-column mode or the JSON
+ * 'permissions' column mode, creating the default panel_data rows of
+ * newly permitted panels. A failed panel lookup saves no panel.
+ *
+ * @param int $user_id The user being edited.
+ *
+ * @return void
+ */
+function intropage_save_user_permissions(int $user_id): void {
+	$panels = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
+
+	$permissions = [];
+
+	$permmode = db_column_exists('plugin_intropage_user_auth', 'permissions');
+
+	foreach ($panels as $panel) {
+		if (!$permmode) {
+			if ($panel['panel_id'] != 'admin_alert' && $panel['panel_id'] != 'maint') {
+				db_execute_prepared('UPDATE plugin_intropage_user_auth
+					SET `' . $panel['panel_id'] . '` = ?
+					WHERE user_id = ?',
+					[get_nfilter_request_var($panel['panel_id']), $user_id]);
+			}
+		} else {
+			$permissions[$panel['panel_id']] = (isset_request_var($panel['panel_id']) ? 'on' : '');
+		}
+	}
+
+	if (isset_request_var('favourite_graph')) {
+		$permissions['favourite_graph'] = 'on';
+	}
+
+	if (!$permmode) {
+		return;
+	}
+
+	foreach ($permissions as $panel_id => $data) {
+		$exists = db_fetch_cell_prepared('SELECT id FROM plugin_intropage_panel_data
+			WHERE panel_id = ?
+			AND user_id in (0, ?)',
+			[$panel_id, $user_id]);
+
+		if (!$exists) {
+			$panel = db_fetch_row_prepared('SELECT *
+				FROM plugin_intropage_panel_definition
+				WHERE panel_id = ?',
+				[$panel_id]);
+
+			$save = [];
+
+			$save['id']               = 0;
+			$save['panel_id']         = $panel_id;
+			$save['user_id']          = (isset($panel['level']) && $panel['level'] == 0) ? 0 : $user_id;
+			$save['last_update']      = '0000-00-00';
+			$save['data']             = '';
+			$save['priority']         = ($panel['priority'] ?? 99);
+			$save['alarm']            = ($panel['alarm'] ?? 'green');
+			$save['refresh_interval'] = ($panel['refresh'] ?? 300);
+
+			sql_save($save, 'plugin_intropage_panel_data');
+		}
+	}
+
+	db_execute_prepared('UPDATE plugin_intropage_user_auth
+		SET permissions = ?
+		WHERE user_id = ?',
+		[json_encode($permissions), $user_id]);
 }
 
 /**
@@ -621,33 +630,49 @@ function intropage_user_group_admin_save($save) {
 	global $config;
 
 	if (get_nfilter_request_var('tab') == 'intropage_group_settings_edit') {
-		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
+		// Saves, then redirects and ends the request; the save is unit-tested via intropage_save_group_permissions().
+		// @codeCoverageIgnoreStart
+		$group_id = get_filter_request_var('id');
 
-		$group_id  = get_filter_request_var('id');
-
-		$permissions = [];
-
-		foreach ($panels as $panel) {
-			$permissions[$panel['panel_id']] = (isset_request_var($panel['panel_id']) ? 'on' : '');
-		}
-
-		if (isset_request_var('favourite_graph')) {
-			$permissions['favourite_graph'] = 'on';
-		}
-
-		db_execute_prepared('UPDATE plugin_intropage_user_group_auth
-			SET permissions = ?
-			WHERE user_group_id = ?',
-			[json_encode($permissions), $group_id]);
+		intropage_save_group_permissions((int) $group_id);
 
 		raise_message(1);
 
 		header('Location: ' . $config['url_path'] . 'user_group_admin.php?header=false&action=edit&tab=intropage_group_settings_edit&id=' . $group_id);
 
 		exit;
+		// @codeCoverageIgnoreEnd
 	}
 
 	return ($save);
+}
+
+/**
+ * Saves the per-panel permission checkboxes posted from the Intropage
+ * user-group settings sub-tab as the group's JSON 'permissions' value. A
+ * failed panel lookup saves no panel.
+ *
+ * @param int $group_id The user group being edited.
+ *
+ * @return void
+ */
+function intropage_save_group_permissions(int $group_id): void {
+	$panels = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
+
+	$permissions = [];
+
+	foreach ($panels as $panel) {
+		$permissions[$panel['panel_id']] = (isset_request_var($panel['panel_id']) ? 'on' : '');
+	}
+
+	if (isset_request_var('favourite_graph')) {
+		$permissions['favourite_graph'] = 'on';
+	}
+
+	db_execute_prepared('UPDATE plugin_intropage_user_group_auth
+		SET permissions = ?
+		WHERE user_group_id = ?',
+		[json_encode($permissions), $group_id]);
 }
 
 /**

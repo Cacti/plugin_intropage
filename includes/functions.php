@@ -2504,7 +2504,18 @@ function initialize_panel_library(): array {
 		// Drop panels an administrator has disabled on the Panel Library
 		// management page (core or third-party), so they are hidden from
 		// dashboards, the panel picker and the poller without deleting data.
-		foreach (intropage_disabled_panel_ids() as $disabled_id) {
+		// When the disabled panels cannot be read, offer no panels rather
+		// than ones an administrator turned off; nothing is cached, so the
+		// next call builds the library again.
+		$disabled = intropage_disabled_panel_ids();
+
+		if ($disabled === null) {
+			$panel_library = [];
+
+			return [];
+		}
+
+		foreach ($disabled as $disabled_id) {
 			unset($panel_library[$disabled_id]);
 		}
 

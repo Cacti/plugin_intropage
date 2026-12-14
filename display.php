@@ -552,8 +552,12 @@ function display_information(): bool {
 	}
 	// end of extra maint plugin panel
 
+	// Which panels an administrator disabled is unknown when it cannot be
+	// read; render none rather than ones that may be disabled.
+	$disabled_panels = intropage_disabled_panel_ids();
+
 	// extra admin panel
-	if (strlen(read_config_option('intropage_admin_alert')) > 3) {
+	if ($disabled_panels !== null && strlen(read_config_option('intropage_admin_alert')) > 3) {
 		$id = db_fetch_cell("SELECT id
 			FROM plugin_intropage_panel_data
 			WHERE panel_id='admin_alert'");
@@ -564,9 +568,7 @@ function display_information(): bool {
 	}
 	// end of admin panel
 
-	$disabled_panels = intropage_disabled_panel_ids();
-
-	foreach ($panels as $xkey => $xvalue) {
+	foreach ($disabled_panels === null ? [] : $panels as $xkey => $xvalue) {
 		// Skip panels an administrator has disabled on the Panel Library
 		// management page; their data is retained but they are not rendered.
 		if (in_array($xvalue['panel_id'], $disabled_panels, true)) {
