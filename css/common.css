@@ -336,6 +336,11 @@
 	text-align: right;
 }
 
+/* the dashboard selector and filters sit at the left, so the toolbar takes only the room it needs */
+#intropage_main #intropage_toolbar {
+	width: auto;
+}
+
 .quarter-panel {
 	min-width: 340px;
 	width: calc(25% - 1em);

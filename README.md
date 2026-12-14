@@ -607,11 +607,17 @@ and then the Cacti sites ordered by name; a user without simple device
 permissions is offered only the sites holding a device the user may view.
 `device` is a multi-select of "All Devices" and the devices the user may view,
 limited to the chosen sites. A dashboard shows a filter in its
-toolbar, next to the Panels menu, only while at least one panel placed on it
+toolbar, next to the dashboard dropdown, only while at least one panel placed on it
 comes from a registration declaring that variable name; other names are not
 rendered. On Cacti versions that ship select2 the filter is core's
 "N Selected" multi-select (class `select2-multi-count`); older versions get
 jQuery UI MultiSelect without its check/uncheck-all header.
+
+A filter change applies for the rest of the user's session. The **Save**
+button next to the filters keeps the dashboard's current values for later
+sessions, and the **Default** button sets the dashboard shown first after
+login. Within a session, the Main Console returns to the dashboard the user
+last viewed.
 
 * **Site values** — `-1` (All Sites, also an empty selection) means no
   filter, `0` means devices without a site and a positive number is a site id;

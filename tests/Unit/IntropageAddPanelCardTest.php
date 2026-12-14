@@ -138,6 +138,7 @@ describe('intropage_filter_bar', function () {
 		$bar = intropage_filter_bar(916, 1);
 
 		expect($bar)->toStartWith("<span id='intropage_filterbar'><select id='intropage_filter_site'")
-			->and($bar)->toEndWith('</select>&nbsp; &nbsp;</span>');
+			->and($bar)->toContain("</select>&nbsp; &nbsp;<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_save_filters' value='Save'")
+			->and($bar)->toEndWith('</span>');
 	});
 });

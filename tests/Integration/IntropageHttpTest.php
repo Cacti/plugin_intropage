@@ -883,12 +883,19 @@ describe('dashboard names', function () {
 
 		$page = $client->get();
 
-		expect($page['body'])->toContain('>' . $html . '</a>');
+		expect($page['body'])->toContain('>' . $html . '</option>');
 
 		if ($html !== $name) {
-			expect($page['body'])->not->toContain('>' . $name . '</a>');
+			expect($page['body'])->not->toContain('>' . $name . '</option>');
 		}
 	})->with('dashboard names');
+
+	it('opens the default dashboard for a dashboard the user does not have', function () {
+		$page = intropage_e2e_client('e2e_viewer')->get('dashboard_id=8&header=false');
+
+		expect($page['body'])->toContain('var dashboard_id = 1;')
+			->and($page['body'])->toContain("<option value='1' selected='selected'>");
+	});
 
 	it('never creates a dashboard the user does not have', function (string $field) {
 		$user = intropage_e2e_user_id('e2e_viewer');

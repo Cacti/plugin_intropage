@@ -49,6 +49,11 @@ for (const theme of ['cacti', 'midwinter']) {
 				else expect(value).toBeGreaterThan(1);
 			}
 		}
+		// the dashboard toolbar is the one float_right sized to its content
+		await page.locator('#intropage_main').evaluate(main => main.insertAdjacentHTML('beforeend',
+			'<div id="intropage_toolbar" class="float_right"><span style="display:inline-block;width:100px">Actions</span></div>'));
+		await expect(page.locator('#intropage_toolbar')).toHaveCSS('float', 'right');
+		await expect(page.locator('#intropage_toolbar')).toHaveCSS('width', '100px');
 		writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify({ js: [], css: await page.coverage.stopCSSCoverage() }));
 	});
 }

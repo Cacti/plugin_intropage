@@ -112,7 +112,7 @@ if (!function_exists('db_execute')) {
 if (!function_exists('db_execute_prepared')) {
 	function db_execute_prepared($sql, $params = array()) {
 		$GLOBALS['__test_db_calls'][] = array('fn' => 'db_execute_prepared', 'sql' => $sql, 'params' => $params);
-		return true;
+		return $GLOBALS['__test_db_execute_result'] ?? true;
 	}
 }
 if (!function_exists('db_fetch_assoc')) {

@@ -87,13 +87,29 @@ function display_information(): bool {
 	if (get_filter_request_var('dashboard_id') > 0) {
 		$_SESSION['dashboard_id'] = get_filter_request_var('dashboard_id');
 	} elseif (empty($_SESSION['dashboard_id'])) {
-		$_SESSION['dashboard_id'] = 1;
-		set_request_var('dashboard_id', 1);
+		// first visit of the session: the dashboard set with the Default button
+		$_SESSION['dashboard_id'] = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	} else {
 		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	}
 
 	$dashboard_id = get_request_var('dashboard_id');
+
+	// a dashboard the user does not have (e.g. a bookmark of a removed one)
+	// opens the default dashboard instead
+	$dashboard_owned = db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?
+		AND dashboard_id = ?',
+		[$_SESSION['sess_user_id'], $dashboard_id]);
+
+	if (!$dashboard_owned) {
+		$dashboard_id = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+
+		$_SESSION['dashboard_id'] = $dashboard_id;
+		set_request_var('dashboard_id', $dashboard_id);
+	}
 
 	// Retrieve user settings and defaults
 	$display_important_first = read_user_setting('intropage_display_important_first', read_config_option('intropage_display_important_first'));
@@ -222,18 +238,24 @@ function display_information(): bool {
 	// switch dahsboards and form
 	print '<div id="intropage_main">';
 	print '<div class="float_left">';
-	print "<div class='tabs'><nav><ul>";
+	print "<select id='intropage_dashboard' title='" . __esc('Dashboard', 'intropage') . "'>";
 
-	if (cacti_sizeof($dashboards)) {
-		foreach ($dashboards as $dbid => $db_name) {
-			print "<li><a class='tab pic" . ($dbid == $dashboard_id ? " selected'" : "'") .
-				" href='" . html_escape("$redirectPage?dashboard_id=$dbid&header=false") . "'>" . html_escape($db_name) . '</a></li>';
-		}
+	foreach ($dashboards as $dbid => $db_name) {
+		print "<option value='" . (int) $dbid . "'" . ($dbid == $dashboard_id ? " selected='selected'" : '') . '>' . html_escape($db_name) . '</option>';
 	}
 
-	print '</ul></nav></div>';
+	print '</select>';
+	print '&nbsp; &nbsp;';
+
+	// filters declared by the registered panels on this dashboard (e.g. Site),
+	// in a container that stays in place so adding or removing a panel can
+	// refresh it on its own
+	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
+
+	print "<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_set_default' value='" . __esc('Default', 'intropage') . "' title='" . __esc('Show this dashboard first when you log in. Until you log out, the Main Console returns to the dashboard you last used.', 'intropage') . "'>";
+
 	print '</div>';
-	print '<div class="float_right">';
+	print '<div class="float_right" id="intropage_toolbar">';
 
 	// settings
 	print "<form method='post'>";
@@ -249,11 +271,6 @@ function display_information(): bool {
 
 	// opens the panel palette, the side drawer for adding panels
 	print intropage_panel_palette_button();
-
-	// filters declared by the registered panels on this dashboard (e.g. Site),
-	// in a container that stays in place so adding or removing a panel can
-	// refresh it on its own
-	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
 
 	intropage_addpanel_select($dashboard_id);
 
@@ -582,6 +599,8 @@ function display_information(): bool {
 	var intropage_text_square_enable = '<?php print __esc('Show red/yellow/green square notifications', 'intropage'); ?>';
 
 	var intropage_text_data_error = <?php print json_encode(__('Error reading new data', 'intropage')); ?>;
+	var intropage_text_saved = <?php print json_encode(__('Saved', 'intropage')); ?>;
+	var intropage_text_not_saved = <?php print json_encode(__('Not saved', 'intropage')); ?>;
 	var intropage_text_close = <?php print json_encode(__('Close', 'intropage')); ?>;
 	var intropage_text_resize = <?php print json_encode(__('Drag to resize', 'intropage')); ?>;
 

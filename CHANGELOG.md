@@ -3,6 +3,8 @@
 --- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* feature: Switch dashboards with a dropdown instead of tabs, with the dashboard filters beside it
+* feature: Site and Device filter changes last for the session; a Save button keeps them for the dashboard, and a Default button sets the dashboard shown first after login
 
 --- 5.0.2 ---
 
