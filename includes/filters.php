@@ -414,7 +414,8 @@ function intropage_validate_dashboard_filter(int $user_id, int $dashboard_id, st
  * @param string $name         The filter name.
  * @param mixed  $value        The selected values.
  *
- * @return array|false The saved list of integers, or false when rejected.
+ * @return array|false The saved list of integers, or false when rejected or
+ *                     the write fails.
  */
 function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string $name, $value) {
 	$list = intropage_validate_dashboard_filter($user_id, $dashboard_id, $name, $value);
@@ -423,7 +424,7 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 		return false;
 	}
 
-	db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
+	$saved = db_execute_prepared('INSERT INTO plugin_intropage_dashboard_filter
 		(user_id, dashboard_id, name, value)
 		VALUES (?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE value = VALUES(value)',
@@ -431,7 +432,7 @@ function intropage_save_dashboard_filter(int $user_id, int $dashboard_id, string
 
 	unset($GLOBALS['intropage_dashboard_filters'][$user_id . ':' . $dashboard_id], $GLOBALS['intropage_filter_options']);
 
-	return $list;
+	return $saved ? $list : false;
 }
 
 /**
@@ -511,11 +512,22 @@ function intropage_action_save_filters(int $user_id): string {
 		return (string) json_encode(['success' => false]);
 	}
 
+	$saved = true;
+
 	foreach (intropage_effective_dashboard_filters($user_id, $dashboard_id) as $name => $list) {
-		intropage_save_dashboard_filter($user_id, $dashboard_id, $name, $list);
+		if (intropage_save_dashboard_filter($user_id, $dashboard_id, $name, $list) === false) {
+			$saved = false;
+		}
 	}
 
-	unset($_SESSION['intropage_filters'][$dashboard_id], $GLOBALS['intropage_dashboard_filters'], $GLOBALS['intropage_filter_options']);
+	unset($GLOBALS['intropage_dashboard_filters'], $GLOBALS['intropage_filter_options']);
+
+	// keep the unsaved selection in place unless every value was saved
+	if (!$saved) {
+		return (string) json_encode(['success' => false]);
+	}
+
+	unset($_SESSION['intropage_filters'][$dashboard_id]);
 
 	return (string) json_encode(['success' => true]);
 }
@@ -564,8 +576,24 @@ function intropage_owned_request_dashboard(int $user_id): int {
 }
 
 /**
+ * Forgets a removed dashboard as the user's default, so a dashboard created
+ * later with the same id does not become the default by chance.
+ *
+ * @param int $user_id      The user.
+ * @param int $dashboard_id The removed dashboard.
+ *
+ * @return void
+ */
+function intropage_forget_default_dashboard(int $user_id, int $dashboard_id): void {
+	if ((int) read_user_setting('intropage_default_dashboard', 0, false, $user_id) === $dashboard_id) {
+		set_user_setting('intropage_default_dashboard', 0, $user_id);
+	}
+}
+
+/**
  * Deletes the saved filters of one dashboard of a user, or of all of the
- * user's dashboards.
+ * user's dashboards, along with the values chosen in this session when the
+ * user is the session user.
  *
  * @param int $user_id      The user.
  * @param int $dashboard_id The dashboard, or 0 for every dashboard.
@@ -573,6 +601,14 @@ function intropage_owned_request_dashboard(int $user_id): int {
  * @return void
  */
 function intropage_delete_dashboard_filters(int $user_id, int $dashboard_id = 0): void {
+	if ((int) ($_SESSION['sess_user_id'] ?? 0) === $user_id) {
+		if ($dashboard_id > 0) {
+			unset($_SESSION['intropage_filters'][$dashboard_id]);
+		} else {
+			unset($_SESSION['intropage_filters']);
+		}
+	}
+
 	if (!intropage_filters_available()) {
 		return;
 	}

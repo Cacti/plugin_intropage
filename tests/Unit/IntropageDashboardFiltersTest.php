@@ -384,6 +384,52 @@ describe('filter persistence', function () {
 			->and($_SESSION['intropage_filters'])->toBe([2 => ['site' => [4]]]);
 	});
 
+	it('keeps the session values and reports failure when a save fails', function () {
+		$GLOBALS['__test_request']          = ['dashboard_id' => '2'];
+		$GLOBALS['__test_db_execute_result'] = false;
+		$_SESSION['intropage_filters']      = [2 => ['site' => [4]]];
+
+		try {
+			expect(json_decode(intropage_action_save_filters(7), true))->toBe(['success' => false])
+				->and($_SESSION['intropage_filters'])->toBe([2 => ['site' => [4]]]);
+		} finally {
+			unset($GLOBALS['__test_db_execute_result']);
+		}
+	});
+
+	it('drops the session values of a deleted dashboard', function () {
+		$_SESSION['intropage_filters'] = [2 => ['site' => [4]], 3 => ['site' => [2]]];
+
+		intropage_delete_dashboard_filters(8, 2);
+
+		expect($_SESSION['intropage_filters'])->toHaveKey(2);
+
+		intropage_delete_dashboard_filters(7, 2);
+
+		expect($_SESSION['intropage_filters'])->toBe([3 => ['site' => [2]]]);
+
+		intropage_delete_dashboard_filters(7);
+
+		expect($_SESSION)->not->toHaveKey('intropage_filters');
+	});
+
+	it('forgets a removed dashboard as the default', function () {
+		$GLOBALS['__test_user_settings']                               = [];
+		$GLOBALS['__test_user_setting']['intropage_default_dashboard'] = '2';
+
+		try {
+			intropage_forget_default_dashboard(7, 3);
+
+			expect($GLOBALS['__test_user_settings'])->toBe([]);
+
+			intropage_forget_default_dashboard(7, 2);
+
+			expect($GLOBALS['__test_user_settings'])->toBe([['intropage_default_dashboard', 0]]);
+		} finally {
+			unset($GLOBALS['__test_user_setting']['intropage_default_dashboard']);
+		}
+	});
+
 	it('sets session values only for the session user and a posted dashboard', function () {
 		expect(intropage_set_session_dashboard_filter(8, 2, 'site', '4'))->toBeFalse()
 			->and($_SESSION)->not->toHaveKey('intropage_filters');
