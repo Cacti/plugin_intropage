@@ -484,8 +484,8 @@ function intropage_resize_placement($panel_id, $user_id, $dashboard_id, bool $gr
 /**
  * Returns the dashboard the session is on. A favourite graph can be added from
  * the graph pages before the user opened Intropage in this session, when no
- * dashboard is recorded yet; the user's first dashboard is used then, and the
- * default dashboard is created when the user has none.
+ * dashboard is recorded yet; the user's default dashboard is used then, and
+ * the Default dashboard is created when the user has none.
  *
  * @param int $user_id The session user.
  *
@@ -508,6 +508,8 @@ function intropage_session_dashboard_id(int $user_id): int {
 			(user_id, dashboard_id, name)
 			VALUES (?, ?, ?)',
 			[$user_id, $dashboard_id, __('Default', 'intropage')]);
+	} else {
+		$dashboard_id = intropage_default_dashboard($user_id);
 	}
 
 	$_SESSION['dashboard_id'] = $dashboard_id;
@@ -1016,6 +1018,18 @@ function intropage_actions(): void {
 			print intropage_action_filter((int) $_SESSION['sess_user_id']);
 			exit;
 			// @codeCoverageIgnoreEnd
+		case 'setdefault':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_set_default().
+			// @codeCoverageIgnoreStart
+			print intropage_action_set_default((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
+		case 'savefilters':
+			// Prints the JSON reply and ends the request; the reply is unit-tested via intropage_action_save_filters().
+			// @codeCoverageIgnoreStart
+			print intropage_action_save_filters((int) $_SESSION['sess_user_id']);
+			exit;
+			// @codeCoverageIgnoreEnd
 		case 'filterbar':
 			// Prints the filter bar and ends the request; the markup is unit-tested via intropage_filter_bar().
 			// @codeCoverageIgnoreStart
@@ -1044,6 +1058,7 @@ function intropage_actions(): void {
 				// @codeCoverageIgnoreStart
 				intropage_set_dashboard_layout($value, (int) $_SESSION['sess_user_id'], 'standard');
 				intropage_delete_dashboard_filters((int) $_SESSION['sess_user_id'], (int) $value);
+				intropage_forget_default_dashboard((int) $_SESSION['sess_user_id'], (int) $value);
 				// @codeCoverageIgnoreEnd
 
 				$_SESSION['dashboard_id'] = db_fetch_cell_prepared('SELECT MIN(dashboard_id)

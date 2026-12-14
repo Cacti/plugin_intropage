@@ -25,13 +25,14 @@ function filterBar(devices) {
 		"<select id='intropage_filter_device' class='intropage_filter' multiple='multiple' data-filter='device' data-depends='site'>" +
 		"<option value='-1' selected='selected'>All Devices</option>" +
 		devices.map(([id, name]) => `<option value='${id}'>${name}</option>`).join('') +
-		'</select></span>';
+		"</select><input type='button' id='intropage_save_filters' value='Save'></span>";
 }
 
 async function openDashboard(page, state) {
 	state.reloads = [];
 	state.saves = [];
 	state.filterbars = 0;
+	state.log = [];
 
 	await page.route(host + '/**', async route => {
 		const source = routeSource(route, root, core);
@@ -54,8 +55,15 @@ async function openDashboard(page, state) {
 			expect(request.method()).toBe('POST');
 			expect(fields.get('__csrf_magic')).toBe('token');
 			state.saves.push(fields.get('name') + '=' + fields.get('value'));
+			if (state.slowFilter) await new Promise(done => setTimeout(done, 400));
+			state.log.push('filter');
 			const body = state.refuse ? { success: false } : { success: true, value: fields.get('value') };
 			return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+		}
+
+		if (action === 'savefilters') {
+			state.log.push('savefilters');
+			return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true }) });
 		}
 
 		if (action === 'filterbar') {
@@ -84,6 +92,7 @@ async function openDashboard(page, state) {
 			intropage_autorefresh: 0, intropage_drag: true, intropage_square: true, fullPage: false,
 			intropage_panel_quarter_width: '25%', intropage_panel_third_width: '33%', intropage_panel_half_width: '50%',
 			intropage_text_data_error: 'error', intropage_text_close: 'Close', intropage_text_panel_details: 'Details',
+			intropage_text_saved: 'Saved', intropage_text_not_saved: 'Not saved',
 			Pace: { stop() {} }, applySkin() {}, ajaxAnchors() {}, checkForRedirects() {}, clearAllTimeouts() {},
 			getPresentHTTPErrorOrRedirect() {},
 		});
@@ -136,6 +145,46 @@ test('a refused device shows the saved selection again and reloads no panel', as
 	await expect(page.locator('#intropage_filter_device option:checked')).toHaveText(['All Devices']);
 	await page.waitForTimeout(300);
 	expect(state.reloads).toEqual([]);
+});
+
+test('save waits for a filter change still being sent', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	const state = { slowFilter: true };
+
+	await openDashboard(page, state);
+
+	await page.locator('#intropage_filter_site').selectOption(['2']);
+	await page.locator('#intropage_save_filters').click();
+
+	await expect.poll(() => state.log).toEqual(['filter', 'savefilters']);
+});
+
+test('a toolbar button is usable again as soon as it reports the result', async ({ page }) => {
+	test.skip(!existsSync(resolve(core, 'include/js/jquery.js')), 'the Cacti core scripts are not available');
+
+	await openDashboard(page, {});
+
+	const button = page.locator('#intropage_save_filters');
+
+	await button.click();
+
+	await expect(button).toHaveValue('Saved');
+
+	// a dashboard refresh clears every pending timeout
+	await page.evaluate(() => {
+		let id = setTimeout(() => {}, 0);
+
+		while (id--) {
+			clearTimeout(id);
+		}
+	});
+
+	await expect(button).toBeEnabled();
+
+	await page.mouse.move(0, 0);
+
+	await expect(button).toHaveValue('Save');
 });
 
 test('panel details request the dashboard open in this tab', async ({ page }) => {

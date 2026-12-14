@@ -510,18 +510,61 @@ function timeSpan() {
 	}
 }
 
+// Run a toolbar button's action (savefilters, setdefault) for this dashboard;
+// the button briefly confirms the result. Save waits for a filter change still
+// being sent, so it stores the latest selection.
+function intropage_button_action(button, action) {
+	var label = button.data('label') || button.val();
+
+	function restore() {
+		button.val(label);
+	}
+
+	button.data('label', label).val(label).prop('disabled', true);
+
+	$.when(action === 'savefilters' ? intropage_filter_saving : null).always(function() {
+		$.post(urlPath + 'plugins/intropage/intropage.php', {
+			header: 'false',
+			intropage_action: action,
+			dashboard_id: dashboard_id,
+			__csrf_magic: csrfMagicToken
+		}).done(function(data) {
+			var reply;
+
+			try {
+				reply = intropage_parse_reply(data);
+			} catch (error) {
+				reply = null;
+			}
+
+			button.val(reply ? intropage_text_saved : intropage_text_not_saved);
+		}).fail(function() {
+			button.val(intropage_text_not_saved);
+		}).always(function() {
+			// re-enable at once and also restore the label when the pointer
+			// leaves, since a dashboard refresh clears pending timeouts
+			button.prop('disabled', false).one('mouseleave', restore);
+			setTimeout(restore, 2000);
+		});
+	});
+}
+
+function load_dashboard(id) {
+	var url = redirectPage + '?dashboard_id=' + id;
+
+	if (typeof loadUrl === 'function') {
+		loadUrl({ url: url });
+	} else {
+		url += '&header=false';
+		loadPageNoHeader(url);
+	}
+}
+
 function reload_page() {
 	clearAllTimeouts();
 
 	if (fullPage) {
-		var url = redirectPage+'?dashboard_id='+dashboard_id;
-
-		if (typeof loadUrl === 'function') {
-			loadUrl({ url: url });
-		} else {
-			url += '&header=false';
-			loadPageNoHeader(url);
-		}
+		load_dashboard(dashboard_id);
 	} else {
 		reload_all();
 	}
@@ -566,6 +609,20 @@ function intropage_reposition_dropdown() {
 }
 
 function initPage() {
+	$('#intropage_dashboard').off().on('change', function() {
+		clearAllTimeouts();
+		load_dashboard($(this).val());
+	});
+
+	$('#intropage_set_default').off().on('click', function() {
+		intropage_button_action($(this), 'setdefault');
+	});
+
+	// the Save button is part of the filter bar, which is redrawn in place
+	$(document).off('click.intropageSave').on('click.intropageSave', '#intropage_save_filters', function() {
+		intropage_button_action($(this), 'savefilters');
+	});
+
 	$('#intropage_addpanel').off().on('change', function() {
 		addPanel();
 	});
@@ -893,6 +950,10 @@ function intropage_init_filters() {
 		}
 	});
 }
+
+// the filter change being sent, which Save waits for
+var intropage_filter_saving = null;
+
 // Save a dashboard filter value, then reload the panels on this dashboard that
 // declare the filter so they render for the new selection. A filter whose
 // options follow this one (the Device list follows the Site) is refreshed
@@ -901,7 +962,7 @@ function intropage_init_filters() {
 function intropage_save_filter(name, value) {
 	var url = urlPath + 'plugins/intropage/intropage.php';
 
-	$.post(url, {
+	intropage_filter_saving = $.post(url, {
 		header: 'false',
 		intropage_action: 'filter',
 		dashboard_id: dashboard_id,
