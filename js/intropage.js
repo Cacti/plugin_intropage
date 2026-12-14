@@ -561,6 +561,11 @@ function load_dashboard(id) {
 }
 
 function reload_page() {
+	// a full reload would discard unsaved edits in the settings dialog
+	if (fullPage && $('#intropage_settings_dialog').length) {
+		return;
+	}
+
 	clearAllTimeouts();
 
 	if (fullPage) {
@@ -616,6 +621,11 @@ function initPage() {
 
 	$('#intropage_set_default').off().on('click', function() {
 		intropage_button_action($(this), 'setdefault');
+	});
+
+	$('#intropage_settings').off().on('click', function(event) {
+		event.preventDefault();
+		intropage_open_settings();
 	});
 
 	// the Save button is part of the filter bar, which is redrawn in place
@@ -1165,6 +1175,92 @@ function intropage_open_details(panel_id) {
 		$('#block').on('click', function() {
 			$('#overlay').dialog('close');
 		});
+	})
+	.fail(function(data) {
+		getPresentHTTPErrorOrRedirect(data, url);
+	});
+}
+
+// Open the dashboard settings (dashboard names and panel update frequencies)
+// in a modal dialog. Saving posts the form and reloads the dashboard so the
+// new names show in the Dashboard dropdown.
+function intropage_open_settings() {
+	var url = urlPath + 'plugins/intropage/intropage.php';
+
+	$.get(url, { action: 'configure', header: 'false' })
+	.done(function(data) {
+		checkForRedirects(data, url);
+
+		var $stale = $('#intropage_settings_dialog');
+
+		if ($stale.dialog('instance')) {
+			$stale.dialog('destroy');
+		}
+
+		$stale.remove();
+
+		var $dialog = $('<div id="intropage_settings_dialog"></div>').html(data).appendTo('body');
+		var $form   = $dialog.find('form');
+		var saving  = false;
+
+		function save() {
+			if (saving) {
+				return;
+			}
+
+			saving = true;
+
+			var $buttons = $dialog.parent().find('.ui-dialog-buttonpane button').button('disable');
+			var fields   = $form.serializeArray().filter(function(field) {
+				return field.name !== '__csrf_magic' && field.name !== 'header';
+			});
+
+			fields.push({ name: 'header', value: 'false' });
+			fields.push({ name: '__csrf_magic', value: csrfMagicToken });
+
+			$.post(url, $.param(fields))
+			.done(function() {
+				$dialog.dialog('destroy').remove();
+				load_dashboard(dashboard_id);
+			})
+			.fail(function(reply) {
+				saving = false;
+				$buttons.button('enable');
+				getPresentHTTPErrorOrRedirect(reply, url);
+			});
+		}
+
+		$form.on('submit', function(event) {
+			event.preventDefault();
+			save();
+		});
+
+		$dialog.dialog({
+			modal: true,
+			autoOpen: true,
+			title: intropage_text_settings,
+			width: Math.min(800, $(window).width() - 50),
+			maxHeight: Math.min(750, $(window).height() - 40),
+			resizable: true,
+			buttons: [{
+				text: intropage_text_cancel,
+				click: function() {
+					$(this).dialog('close');
+				}
+			}, {
+				text: intropage_text_save,
+				click: save
+			}],
+			close: function() {
+				$(this).dialog('destroy').remove();
+			}
+		});
+
+		// skin the form's controls now that they sit in the dialog, so select
+		// menus open inside it
+		applySkin();
+
+		$dialog.dialog('option', 'position', { my: 'center', at: 'center', of: window });
 	})
 	.fail(function(data) {
 		getPresentHTTPErrorOrRedirect(data, url);

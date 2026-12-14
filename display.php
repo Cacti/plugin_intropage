@@ -266,7 +266,7 @@ function display_information(): bool {
 	print "<a href='#' class='pic' id='switch_copytext' title='" . __esc('Disable panel move/enable copy text from panel', 'intropage') . "'><i class='intro_glyph fa fa-clone'></i></a>";
 	print '&nbsp; &nbsp; ';
 
-	print '<a class="pic" href="' . html_escape("$redirectPage?action=configure") . '"><i class="intro_glyph fa fa-cog"></i></a>';
+	print "<a href='#' class='pic' id='intropage_settings' title='" . __esc('Rename dashboards and set panel update frequencies', 'intropage') . "'><i class='intro_glyph fa fa-cog'></i></a>";
 	print '&nbsp; &nbsp; ';
 
 	// opens the panel palette, the side drawer for adding panels
@@ -604,6 +604,9 @@ function display_information(): bool {
 	var intropage_text_saved = <?php print json_encode(__('Saved', 'intropage')); ?>;
 	var intropage_text_not_saved = <?php print json_encode(__('Not saved', 'intropage')); ?>;
 	var intropage_text_close = <?php print json_encode(__('Close', 'intropage')); ?>;
+	var intropage_text_save = <?php print json_encode(__('Save', 'intropage')); ?>;
+	var intropage_text_cancel = <?php print json_encode(__('Cancel', 'intropage')); ?>;
+	var intropage_text_settings = <?php print json_encode(__('Dashboard Settings', 'intropage')); ?>;
 	var intropage_text_resize = <?php print json_encode(__('Drag to resize', 'intropage')); ?>;
 
 	var panels = {};

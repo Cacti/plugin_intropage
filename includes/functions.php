@@ -3701,7 +3701,7 @@ function intropage_configure_panel(): void {
 
 	print '<div>';
 
-	form_start($redirectPage);
+	form_start($redirectPage, 'intropage_settings_form');
 
 	html_start_box(__('Dashboard Names', 'intropage'), '100%', false, 3, 'center', '');
 
@@ -3717,7 +3717,7 @@ function intropage_configure_panel(): void {
 			<div class="formColumnRight">
 				<div class="formData">';
 
-		print '<input type="text" name="name_' . $f . '" value="' . html_escape($name) . '"></br>';
+		print '<input type="text" class="ui-state-default ui-corner-all" name="name_' . $f . '" value="' . html_escape($name) . '">';
 
 		print '</div></div>';
 	}
@@ -3857,9 +3857,9 @@ function intropage_configure_panel(): void {
 		}
 	}
 
-	form_hidden_box('save_settings', 0, 1);
-
-	form_save_button($redirectPage, 'save');
+	// The settings dialog (js/intropage.js) supplies the Save and Cancel buttons.
+	form_hidden_box('save_settings', 1, '');
+	form_hidden_box('action', 'save', '');
 
 	form_end();
 

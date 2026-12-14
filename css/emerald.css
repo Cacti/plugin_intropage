@@ -106,3 +106,17 @@
 	border-color: rgba(161, 161, 161, 0.45);
 	color: #b8b8b8;
 }
+
+/* Settings dialog text boxes: inside a dialog jQuery UI's
+ * .ui-widget-content .ui-state-default outranks the theme's flat
+ * input.ui-state-default rule, so restate it for the dialog */
+#intropage_settings_dialog input.ui-state-default {
+	background: var(--dp-panel);
+	background-image: none;
+	border: 1px solid var(--dp-border);
+	color: var(--dp-text);
+}
+
+#intropage_settings_dialog input.ui-state-default:focus {
+	border-color: var(--dp-accent);
+}
