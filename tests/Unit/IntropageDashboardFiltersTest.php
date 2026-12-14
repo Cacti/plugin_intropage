@@ -384,6 +384,16 @@ describe('filter persistence', function () {
 			->and($_SESSION['intropage_filters'])->toBe([2 => ['site' => [4]]]);
 	});
 
+	it('sets session values only for the session user and a posted dashboard', function () {
+		expect(intropage_set_session_dashboard_filter(8, 2, 'site', '4'))->toBeFalse()
+			->and($_SESSION)->not->toHaveKey('intropage_filters');
+
+		$GLOBALS['__test_request'] = [];
+
+		expect(json_decode(intropage_action_set_default(7), true))->toBe(['success' => false])
+			->and($GLOBALS['__test_db_calls'])->toBe([]);
+	});
+
 	it('refuses to save or default another user\'s dashboard', function () {
 		$GLOBALS['__test_user_settings'] = [];
 		$GLOBALS['__test_request']       = ['dashboard_id' => '2'];
