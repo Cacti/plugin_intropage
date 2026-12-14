@@ -49,6 +49,8 @@ function ctx_router(string $kind, string $sql, array $params) {
 	}
 
 	if ($has('FROM plugin_intropage_dashboard_filter')) {
+		$GLOBALS['__ctx']['filter_params'] = $params;
+
 		return $c['saved'];
 	}
 
@@ -62,7 +64,7 @@ function ctx_router(string $kind, string $sql, array $params) {
 		return $c['placed'];
 	}
 
-	if ($has('SELECT id, description') && $has('FROM host')) {
+	if ($has('SELECT id, description') && $has('FROM host') && $has("WHERE deleted = ''")) {
 		$GLOBALS['__ctx_sql'][]    = $sql;
 		$GLOBALS['__ctx_params'][] = $params;
 
@@ -416,6 +418,42 @@ describe('built-in panels declaring the context', function () {
 		$sql = implode("\n", array_column(array_filter($GLOBALS['__test_db_calls'], static fn ($c) => $c['fn'] === 'db_fetch_assoc'), 'sql'));
 
 		expect($sql)->toContain('AND id IN (7)');
+	});
+
+	it('keeps Top 5 details on the requested dashboard within the visible device selection', function (string $panel, string $order) {
+		$GLOBALS['__test_request']['dashboard_id'] = '4';
+		$GLOBALS['__ctx']['request_vars']          = [ctx_vars_row($panel)];
+		$GLOBALS['__ctx']['saved']                 = [['name' => 'site', 'value' => '4'], ['name' => 'device', 'value' => '3']];
+		$GLOBALS['__ctx']['context']               = [['id' => '3']];
+
+		$detail = $panel . '_detail';
+		$detail();
+
+		$sql = implode("\n", array_column(array_filter($GLOBALS['__test_db_calls'], static fn ($c) => $c['fn'] === 'db_fetch_assoc'), 'sql'));
+
+		expect($sql)->toContain('AND id IN (3)', 'ORDER BY ' . $order, 'LIMIT 40')
+			->and($GLOBALS['__ctx']['filter_params'])->toBe([7, 4])
+			->and($GLOBALS['__ctx_params'])->toContain([4, 3]);
+	})->with([
+		['top5_ping', 'cur_time DESC'],
+		['top5_availability', 'availability'],
+		['top5_polltime', 'polling_time DESC'],
+		['top5_pollratio', 'ratio DESC'],
+	]);
+
+	it('rejects an unregistered detail metric without querying hosts', function () {
+		expect(top5_detail_hosts('unknown'))->toBe([])
+			->and(ctx_writes('FROM host'))->toBe([]);
+	});
+
+	it('does not fall back to every device when no visible host matches the selected site', function () {
+		$GLOBALS['__ctx']['request_vars'] = [ctx_vars_row('top5_ping')];
+		$GLOBALS['__ctx']['saved']        = [['name' => 'site', 'value' => '4']];
+		$GLOBALS['__ctx']['context']      = [['id' => '9']];
+
+		top5_ping_detail();
+
+		expect(ctx_writes('ORDER BY cur_time'))->toBe([]);
 	});
 
 	it('narrows the Degraded Devices and Site Map queries to the context devices', function () {

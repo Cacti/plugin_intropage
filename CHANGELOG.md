@@ -1,5 +1,9 @@
 # Changelog
 
+--- develop ---
+
+* issue#537: Keep the dashboard site and device filters when opening Top 5 details
+
 --- 5.0.2 ---
 
 * security#519: Copy only the panels the receiving user may see when a shared dashboard is used; system panels are placed by reference to their shared row instead of being copied into a per-user row, and copied user panels start empty and due so they are rendered for the receiving user rather than showing the owner's stored result
