@@ -3857,11 +3857,12 @@ function intropage_configure_panel(): void {
 		}
 	}
 
-	// The settings dialog (js/intropage.js) supplies the Save and Cancel buttons.
+	// The settings dialog (js/intropage.js) supplies the Save and Cancel buttons
+	// and submits the form itself, so leave out core's AJAX submit handling.
 	form_hidden_box('save_settings', 1, '');
 	form_hidden_box('action', 'save', '');
 
-	form_end();
+	form_end(false);
 
 	print '</div>';
 }

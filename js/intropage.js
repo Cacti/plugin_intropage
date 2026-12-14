@@ -1220,12 +1220,23 @@ function intropage_open_settings() {
 
 			$.post(url, $.param(fields))
 			.done(function() {
-				$dialog.dialog('destroy').remove();
+				saving = false;
+
+				if ($dialog.dialog('instance')) {
+					$dialog.dialog('destroy');
+				}
+
+				$dialog.remove();
 				load_dashboard(dashboard_id);
 			})
 			.fail(function(reply) {
 				saving = false;
-				$buttons.button('enable');
+
+				// reopening from the cog may have replaced this dialog meanwhile
+				if ($dialog.dialog('instance')) {
+					$buttons.button('enable');
+				}
+
 				getPresentHTTPErrorOrRedirect(reply, url);
 			});
 		}
@@ -1251,6 +1262,10 @@ function intropage_open_settings() {
 				text: intropage_text_save,
 				click: save
 			}],
+			// keep the dialog open until a pending save finishes
+			beforeClose: function() {
+				return !saving;
+			},
 			close: function() {
 				$(this).dialog('destroy').remove();
 			}
