@@ -229,6 +229,13 @@ function display_information(): bool {
 	}
 
 	print '</select>';
+	print '&nbsp; &nbsp;';
+
+	// filters declared by the registered panels on this dashboard (e.g. Site),
+	// in a container that stays in place so adding or removing a panel can
+	// refresh it on its own
+	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
+
 	print '</div>';
 	print '<div class="float_right">';
 
@@ -246,11 +253,6 @@ function display_information(): bool {
 
 	// opens the panel palette, the side drawer for adding panels
 	print intropage_panel_palette_button();
-
-	// filters declared by the registered panels on this dashboard (e.g. Site),
-	// in a container that stays in place so adding or removing a panel can
-	// refresh it on its own
-	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
 
 	intropage_addpanel_select($dashboard_id);
 
