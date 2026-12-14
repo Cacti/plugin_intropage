@@ -96,6 +96,21 @@ function display_information(): bool {
 
 	$dashboard_id = get_request_var('dashboard_id');
 
+	// a dashboard the user does not have (e.g. a bookmark of a removed one)
+	// opens the default dashboard instead
+	$dashboard_owned = db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?
+		AND dashboard_id = ?',
+		[$_SESSION['sess_user_id'], $dashboard_id]);
+
+	if (!$dashboard_owned) {
+		$dashboard_id = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+
+		$_SESSION['dashboard_id'] = $dashboard_id;
+		set_request_var('dashboard_id', $dashboard_id);
+	}
+
 	// Retrieve user settings and defaults
 	$display_important_first = read_user_setting('intropage_display_important_first', read_config_option('intropage_display_important_first'));
 	$display_wide            = read_user_setting('intropage_display_wide', read_config_option('intropage_display_wide'));
@@ -240,7 +255,7 @@ function display_information(): bool {
 	print "<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_set_default' value='" . __esc('Default', 'intropage') . "' title='" . __esc('Show this dashboard first when you log in. Until you log out, the Main Console returns to the dashboard you last used.', 'intropage') . "'>";
 
 	print '</div>';
-	print '<div class="float_right">';
+	print '<div class="float_right" id="intropage_toolbar">';
 
 	// settings
 	print "<form method='post'>";

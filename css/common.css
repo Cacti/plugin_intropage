@@ -337,7 +337,7 @@
 }
 
 /* the dashboard selector and filters sit at the left, so the toolbar takes only the room it needs */
-#intropage_main .float_right {
+#intropage_main #intropage_toolbar {
 	width: auto;
 }
 
