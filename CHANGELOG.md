@@ -3,6 +3,8 @@
 --- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* feature#539: Add Sites panel 
+
 
 --- 5.0.2 ---
 
