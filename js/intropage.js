@@ -1236,7 +1236,7 @@ function intropage_open_settings() {
 		});
 
 		$dialog.dialog({
-			modal: true,
+			modal: false,
 			autoOpen: true,
 			title: intropage_text_settings,
 			width: Math.min(800, $(window).width() - 50),
