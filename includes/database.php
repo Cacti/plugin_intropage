@@ -463,7 +463,7 @@ function intropage_upgrade_database(): void {
 					}
 				}
 
-				$columns = db_fetch_assoc('SHOW COLUMNS FROM plugin_intropage_user_auth');
+				$columns = db_fetch_assoc('SHOW COLUMNS FROM plugin_intropage_user_auth') ?: [];
 
 				foreach ($columns as $c) {
 					switch($c['Field']) {

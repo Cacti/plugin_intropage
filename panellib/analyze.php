@@ -462,7 +462,7 @@ function analyse_db($panel, $user_id): void {
 		FROM information_schema.TABLES WHERE TABLE_SCHEMA=?',
 		[$database_default]);
 
-	$tables = db_fetch_assoc('SHOW TABLES');
+	$tables = db_fetch_assoc('SHOW TABLES') ?: [];
 
 	if ($size > 1073741824) {
 		$panel['alarm'] = 'grey';
@@ -543,7 +543,7 @@ function analyse_db($panel, $user_id): void {
 	$cerrors = 0;
 	$color   = read_config_option('intropage_alert_db_abort');
 
-	$con_err = db_fetch_assoc("SHOW GLOBAL STATUS LIKE '%Connection_errors%'");
+	$con_err = db_fetch_assoc("SHOW GLOBAL STATUS LIKE '%Connection_errors%'") ?: [];
 
 	foreach ($con_err as $key => $val) {
 		$cerrors = $cerrors + $val['Value'];
@@ -561,7 +561,7 @@ function analyse_db($panel, $user_id): void {
 
 	// aborted problems
 	$aerrors = 0;
-	$con_err = db_fetch_assoc("SHOW GLOBAL STATUS LIKE '%Aborted_c%'");
+	$con_err = db_fetch_assoc("SHOW GLOBAL STATUS LIKE '%Aborted_c%'") ?: [];
 
 	foreach ($con_err as $key => $val) {
 		$aerrors = $aerrors + $val['Value'];
@@ -1549,11 +1549,11 @@ function analyse_same_hosts(string $where, array $params, string $q_host_cond, b
 		FROM host
 		WHERE $where
 		AND disabled != 'on'
-		$q_host_cond", $params);
+		$q_host_cond", $params) ?: [];
 
 	$html = '';
 
-	foreach ((array) $hosts as $host) {
+	foreach ($hosts as $host) {
 		$html .= sprintf('<a class="linkEditMain" href="%shost.php?action=edit&amp;id=%d">%s%s (ID: %d)</a><br/>',
 			html_escape($config['url_path']), $host['id'], html_escape($host['description']),
 			$with_hostname ? ' ' . html_escape($host['hostname']) : '', $host['id']);

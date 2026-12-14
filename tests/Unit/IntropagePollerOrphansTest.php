@@ -45,6 +45,12 @@ describe('intropage_poller_due_panels', function () {
 
 		expect($sql)->toContain('WHERE (UNIX_TIMESTAMP(last_update) < UNIX_TIMESTAMP() - refresh_interval OR (last_update IS NULL AND level = 0)) AND (');
 	});
+
+	it('returns no rows when the query fails', function () {
+		$GLOBALS['__test_fetch_assoc'] = false;
+
+		expect(intropage_poller_due_panels())->toBe([]);
+	});
 });
 
 describe('intropage_purge_orphan_rows', function () {

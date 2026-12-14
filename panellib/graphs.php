@@ -581,7 +581,7 @@ function graph_host_detail(): array {
 				WHERE disabled = ''
 				$q_host_cond
 				AND status = " . $s['status'] . ' 
-				');
+				') ?: [];
 
 			$panel['detail'] .= '<tr class="' . $s['class'] . '"><td class="left" colspan="2">';
 
@@ -598,7 +598,7 @@ function graph_host_detail(): array {
 	$h = db_fetch_assoc("SELECT id, description, status_fail_date
 		FROM host
 		WHERE disabled = 'on'
-		 $q_host_cond ");
+		 $q_host_cond ") ?: [];
 
 	$panel['detail'] .= '<tr class="' . $s['class'] . '"><td class="left" colspan="2">';
 

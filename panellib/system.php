@@ -306,7 +306,7 @@ function info($panel, $user_id): void {
 
 		exec(cacti_escapeshellcmd(read_config_option('path_spine')) . ' --version', $out_array);
 
-		if (sizeof($out_array)) {
+		if (cacti_sizeof($out_array)) {
 			$spine_version = $out_array[0];
 		}
 

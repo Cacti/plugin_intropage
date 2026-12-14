@@ -608,7 +608,7 @@ function intropage_copy_dashboard_panels($owner_id, $owner_dashboard_id, $user_i
 		ON pd.id = pda.panel_id
 		WHERE pda.dashboard_id = ?
 		AND pda.user_id = ?',
-		[$owner_dashboard_id, $owner_id]);
+		[$owner_dashboard_id, $owner_id]) ?: [];
 
 	foreach ($placements as $placement) {
 		if (!is_panel_allowed((string) $placement['panel_name'], (int) $user_id)) {
@@ -749,7 +749,7 @@ function intropage_add_command_dashboard(): int {
 		[$user_id, $dashboard_id, __('Network Command', 'intropage')]);
 
 	$panels   = function_exists('command_preset_panels') ? command_preset_panels() : [];
-	$priority = count($panels);
+	$priority = cacti_count($panels);
 
 	// The dashboard lists panels by descending priority.
 	foreach ($panels as $panel_id) {
@@ -1416,7 +1416,7 @@ function intropage_change_timespan($value): void {
 		ON ipda.panel_id = ipd.id
 		WHERE ipda.user_id = ?
 		AND ipd.user_id IN (0, ?)',
-		[$user_id, $user_id]);
+		[$user_id, $user_id]) ?: [];
 
 	foreach ($panels as $panel) {
 		$owner_id   = (int) $panel['user_id'];
@@ -1628,7 +1628,7 @@ function intropage_remove_prohibited_panels(int $user_id, int $dashboard_id): in
 		ON pd.id = pda.panel_id
 		WHERE pda.user_id = ?
 		AND pda.dashboard_id = ?',
-		[$user_id, $dashboard_id]);
+		[$user_id, $dashboard_id]) ?: [];
 
 	$removed = 0;
 
@@ -2214,7 +2214,7 @@ function get_user_list(): array {
 			JOIN plugin_intropage_user_auth AS t2
 			ON t1.id = t2.user_id
 			WHERE t1.enabled = ?',
-			['on']);
+			['on']) ?: [];
 	}
 
 	return $users;
@@ -2272,7 +2272,7 @@ function intropage_poller_due_panels(): array {
 		ON ua.id = ud.user_id
 		WHERE (UNIX_TIMESTAMP(last_update) < UNIX_TIMESTAMP() - refresh_interval
 		OR (last_update IS NULL AND level = 0))
-		AND (ud.user_id IS NULL OR ud.user_id = 0 OR ua.id IS NOT NULL)');
+		AND (ud.user_id IS NULL OR ud.user_id = 0 OR ua.id IS NOT NULL)') ?: [];
 }
 
 /**
@@ -2445,7 +2445,7 @@ function initialize_panel_library(): array {
 		$GLOBALS['intropage_panel_library_stale'] = false;
 	}
 
-	if (!sizeof($panel_library)) {
+	if (!cacti_sizeof($panel_library)) {
 		$panels    = [];
 		$uninstall = [];
 
@@ -2504,7 +2504,18 @@ function initialize_panel_library(): array {
 		// Drop panels an administrator has disabled on the Panel Library
 		// management page (core or third-party), so they are hidden from
 		// dashboards, the panel picker and the poller without deleting data.
-		foreach (intropage_disabled_panel_ids() as $disabled_id) {
+		// When the disabled panels cannot be read, offer no panels rather
+		// than ones an administrator turned off; nothing is cached, so the
+		// next call builds the library again.
+		$disabled = intropage_disabled_panel_ids();
+
+		if ($disabled === null) {
+			$panel_library = [];
+
+			return [];
+		}
+
+		foreach ($disabled as $disabled_id) {
 			unset($panel_library[$disabled_id]);
 		}
 
@@ -3231,7 +3242,7 @@ function intropage_addable_panels(int $dashboard_id): array {
 			WHERE pd.user_id IN (0, ?)
 			AND pd.dashboard_id = ?
 		)',
-		[$_SESSION['sess_user_id'], $dashboard_id]);
+		[$_SESSION['sess_user_id'], $dashboard_id]) ?: [];
 
 	// Prefix each label with the panel's source, matching the Panel Library
 	// list, and order by the prefixed label so the list stays grouped by
