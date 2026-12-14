@@ -8,13 +8,13 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-12-12 18:34-0800\n"
+"POT-Creation-Date: 2026-12-14 16:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: Cacti Developers <developers@cacti.net>\n"
-"Language-Team: Cacti Developers <developers@cacti.net>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
@@ -267,7 +267,7 @@ msgstr ""
 msgid "World"
 msgstr ""
 
-#: includes/filters.php panellib/mactrack.php
+#: includes/filters.php panellib/analyze.php panellib/mactrack.php
 msgid "Site"
 msgstr ""
 
@@ -1253,6 +1253,14 @@ msgid "Analyze data source stats"
 msgstr ""
 
 #: panellib/analyze.php
+msgid "Sites"
+msgstr ""
+
+#: panellib/analyze.php
+msgid "Analyze Sites"
+msgstr ""
+
+#: panellib/analyze.php
 msgid "Username"
 msgstr ""
 
@@ -1512,6 +1520,35 @@ msgstr ""
 
 #: panellib/analyze.php
 msgid "DS null records "
+msgstr ""
+
+#: panellib/analyze.php panellib/graphs.php panellib/top5.php
+msgid "Total"
+msgstr ""
+
+#: panellib/analyze.php panellib/graphs.php panellib/mactrack.php
+msgid "Up"
+msgstr ""
+
+#: panellib/analyze.php panellib/command.php panellib/graphs.php
+#: panellib/mactrack.php
+msgid "Down"
+msgstr ""
+
+#: panellib/analyze.php
+msgid "Thold"
+msgstr ""
+
+#: panellib/analyze.php
+msgid "Maintenance"
+msgstr ""
+
+#: panellib/analyze.php
+msgid "Without site"
+msgstr ""
+
+#: panellib/analyze.php
+msgid "No devices found"
 msgstr ""
 
 #: panellib/analyze.php
@@ -1890,10 +1927,6 @@ msgstr ""
 msgid "Triggered"
 msgstr ""
 
-#: panellib/command.php panellib/graphs.php panellib/mactrack.php
-msgid "Down"
-msgstr ""
-
 #: panellib/command.php panellib/graphs.php panellib/poller.php
 msgid "Recovering"
 msgstr ""
@@ -2047,10 +2080,6 @@ msgstr ""
 msgid "Data Type"
 msgstr ""
 
-#: panellib/graphs.php panellib/top5.php
-msgid "Total"
-msgstr ""
-
 #: panellib/graphs.php
 msgid "No untemplated datasources found"
 msgstr ""
@@ -2061,10 +2090,6 @@ msgstr ""
 
 #: panellib/graphs.php panellib/thold.php
 msgid "All"
-msgstr ""
-
-#: panellib/graphs.php panellib/mactrack.php
-msgid "Up"
 msgstr ""
 
 #: panellib/graphs.php
