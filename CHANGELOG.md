@@ -1,6 +1,6 @@
 # Changelog
 
---- Unreleased ---
+--- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
 
