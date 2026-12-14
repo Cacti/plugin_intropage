@@ -151,7 +151,7 @@ function display_information(): bool {
 			$_SESSION['sess_user_id'],
 			$dashboard_id
 		]
-	);
+	) ?: [];
 
 	// remove prohibited panels (for common panels (user_id=0))
 	foreach ($panels as $key => $value) {

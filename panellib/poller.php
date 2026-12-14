@@ -147,7 +147,7 @@ function poller_info($panel, $user_id): void {
 		ORDER BY p.id');
 
 	// Every poller counts towards the totals and the alarm, the first $lines are listed
-	$count    = $sql_pollers === false ? __('N/A', 'intropage') : count($sql_pollers);
+	$count    = $sql_pollers === false ? __('N/A', 'intropage') : cacti_count($sql_pollers);
 	$ok       = 0;
 	$running  = 0;
 	$details  = '';
@@ -233,7 +233,7 @@ function poller_info($panel, $user_id): void {
 function poller_stat_trend(): void {
 	$stats = db_fetch_assoc('SELECT id, total_time, DATE_SUB(last_update, INTERVAL ROUND(total_time) SECOND) AS start
 		FROM poller
-		ORDER BY avg_time DESC');
+		ORDER BY avg_time DESC') ?: [];
 
 	foreach ($stats as $stat) {
 		db_execute_prepared("REPLACE INTO plugin_intropage_trends
@@ -345,7 +345,7 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 				AND value LIKE ?
 				GROUP BY UNIX_TIMESTAMP(cur_timestamp) DIV $seconds
 				ORDER BY cur_timestamp ASC",
-				[$timespan, $xpoller['id'] . ':%']);
+				[$timespan, $xpoller['id'] . ':%']) ?: [];
 
 			if ($pcount < 3) {
 				$avg = db_fetch_cell_prepared("SELECT AVG(SUBSTRING_INDEX(value, ':', -1)) AS value

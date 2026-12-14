@@ -479,7 +479,7 @@ function webseer_detail(): array {
 		ON pwul.url_id=pwu.id
 		WHERE pwu.enabled = 'on'
 		ORDER BY pwul.lastcheck DESC
-		LIMIT 40");
+		LIMIT 40") ?: [];
 
 	$panel['detail'] = '<table class="cactiTable"><tr class="tableHeader">';
 
@@ -576,7 +576,7 @@ function servcheck($panel, $user_id): void {
 		$tests = db_fetch_assoc("SELECT pst.id,
 			(SELECT psl.result FROM plugin_servcheck_log AS psl WHERE psl.test_id = pst.id ORDER BY psl.id DESC LIMIT 1) AS result
 			FROM plugin_servcheck_test AS pst
-			WHERE pst.enabled = 'on'");
+			WHERE pst.enabled = 'on'") ?: [];
 
 		foreach ($tests as $test) {
 			if ($test['result'] === null) {
@@ -696,7 +696,7 @@ function servcheck_detail(): array {
 		LEFT JOIN plugin_servcheck_test AS pst
 		ON psl.test_id = pst.id
 		ORDER BY psl.' . $lchcolumn . ' DESC
-		LIMIT 40');
+		LIMIT 40') ?: [];
 
 	$panel['detail'] = '<table class="cactiTable"><tr class="tableHeader">';
 

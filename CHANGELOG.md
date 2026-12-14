@@ -3,6 +3,8 @@
 --- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* issue: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed
+* issue: Use cacti_sizeof()/cacti_count() in place of the sizeof()/count() builtins
 
 --- 5.0.2 ---
 

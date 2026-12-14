@@ -108,12 +108,12 @@ function intropage_filter_site_options(int $user_id, array $saved = []): array {
 	if ($simple) {
 		$sites = db_fetch_assoc('SELECT id, name
 			FROM sites
-			ORDER BY name');
+			ORDER BY name') ?: [];
 	} elseif ($allowed !== false) {
 		$sites = db_fetch_assoc('SELECT id, name
 			FROM sites
 			WHERE id IN (SELECT site_id FROM host WHERE id IN (' . $allowed . '))
-			ORDER BY name');
+			ORDER BY name') ?: [];
 	} else {
 		$sites = [];
 	}
@@ -158,7 +158,7 @@ function intropage_filter_device_options(int $user_id, array $saved = []): array
 		$where
 		$cond
 		ORDER BY description",
-		$params);
+		$params) ?: [];
 
 	$options = [];
 
@@ -270,7 +270,7 @@ function intropage_context_hosts(array $vars): ?array {
 	$rows = db_fetch_assoc_prepared("SELECT id
 		FROM host
 		WHERE deleted = ''" . $where,
-		$params);
+		$params) ?: [];
 
 	return array_map('intval', array_column($rows, 'id'));
 }
@@ -323,7 +323,7 @@ function intropage_get_dashboard_filters(int $user_id, int $dashboard_id): array
 			FROM plugin_intropage_dashboard_filter
 			WHERE user_id = ?
 			AND dashboard_id = ?',
-			[$user_id, $dashboard_id]);
+			[$user_id, $dashboard_id]) ?: [];
 
 		foreach ($rows as $row) {
 			if (isset($catalog[$row['name']])) {
@@ -510,7 +510,7 @@ function intropage_dashboard_filter_names(int $user_id, int $dashboard_id): arra
 		ON pd.id = pda.panel_id
 		WHERE pda.user_id = ?
 		AND pda.dashboard_id = ?',
-		[$user_id, $dashboard_id]);
+		[$user_id, $dashboard_id]) ?: [];
 
 	$declared = [];
 

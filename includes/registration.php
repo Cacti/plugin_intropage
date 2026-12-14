@@ -789,7 +789,7 @@ function intropage_retract_panel_registration(string $panel_id): void {
 	$ids = array_column(db_fetch_assoc_prepared('SELECT id
 		FROM plugin_intropage_panel_data
 		WHERE panel_id = ?',
-		[$panel_id]), 'id');
+		[$panel_id]) ?: [], 'id');
 
 	foreach ($ids as $id) {
 		db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
@@ -979,7 +979,7 @@ function intropage_registration_request_vars(): array {
 				FROM plugin_intropage_panel_registration
 				WHERE enabled = 1
 				AND request_vars IS NOT NULL
-				AND request_vars NOT IN ('', '[]')");
+				AND request_vars NOT IN ('', '[]')") ?: [];
 
 			foreach ($rows as $row) {
 				$vars = json_decode((string) $row['request_vars'], true);
@@ -1153,7 +1153,7 @@ function intropage_registration_grant_admin(string $panel_id): void {
  */
 function intropage_registration_remove_permissions(string $panel_id): void {
 	foreach (['plugin_intropage_user_auth' => 'user_id', 'plugin_intropage_user_group_auth' => 'user_group_id'] as $table => $key) {
-		$rows = db_fetch_assoc("SELECT $key, permissions FROM $table");
+		$rows = db_fetch_assoc("SELECT $key, permissions FROM $table") ?: [];
 
 		foreach ($rows as $row) {
 			$decoded = json_decode((string) $row['permissions'], true);
@@ -1223,7 +1223,7 @@ function intropage_panel_sources(): array {
 		$map = [];
 
 		if (db_table_exists('plugin_intropage_panel_registration')) {
-			foreach (db_fetch_assoc('SELECT panel_id, plugin FROM plugin_intropage_panel_registration') as $row) {
+			foreach (db_fetch_assoc('SELECT panel_id, plugin FROM plugin_intropage_panel_registration') ?: [] as $row) {
 				$map[$row['panel_id']] = $row['plugin'];
 			}
 		}
@@ -1279,7 +1279,7 @@ function intropage_disabled_panel_ids(): array {
 		if (db_table_exists('plugin_intropage_panel_registration')) {
 			$ids = array_column(db_fetch_assoc('SELECT panel_id
 				FROM plugin_intropage_panel_registration
-				WHERE enabled = 0'), 'panel_id');
+				WHERE enabled = 0') ?: [], 'panel_id');
 		}
 
 		$GLOBALS['intropage_disabled_panels'] = $ids;
@@ -1389,7 +1389,7 @@ function intropage_sync_core_registrations(bool $force = false): int {
 			foreach (db_fetch_assoc_prepared("SELECT panel_id
 				FROM plugin_intropage_panel_registration
 				WHERE plugin = 'intropage' AND include_file = ?",
-				[$relative]) as $row) {
+				[$relative]) ?: [] as $row) {
 				intropage_unregister_panel($row['panel_id']);
 			}
 
@@ -1444,7 +1444,7 @@ function intropage_sync_core_file(string $file): void {
 	$existing = db_fetch_assoc_prepared("SELECT panel_id
 		FROM plugin_intropage_panel_registration
 		WHERE plugin = 'intropage' AND include_file = ?",
-		[$relative]);
+		[$relative]) ?: [];
 
 	foreach ($existing as $row) {
 		if (!in_array($row['panel_id'], $defined, true)) {

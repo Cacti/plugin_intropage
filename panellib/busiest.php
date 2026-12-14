@@ -522,12 +522,12 @@ function busiest_hdd($panel, $user_id): void {
 		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
 		$avg  = 0;
 
-		if ($xavg) {
+		if (cacti_sizeof($xavg)) {
 			foreach ($xavg as $row) {
 				$avg += $row['xvalue'];
 			}
 
-			$avg = $avg / count($xavg);
+			$avg = $avg / cacti_count($xavg);
 		}
 
 		if (cacti_sizeof($result)) {
@@ -717,7 +717,7 @@ function busiest_traffic_average(int $ds_id, string $q_host_cond): float {
 		return 0;
 	}
 
-	return array_sum(array_map('floatval', $values)) / count($values);
+	return array_sum(array_map('floatval', $values)) / cacti_count($values);
 }
 
 /**
@@ -1483,12 +1483,12 @@ function busiest_hdd_detail(): array {
 		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
 		$avg  = 0;
 
-		if ($xavg) {
+		if (cacti_sizeof($xavg)) {
 			foreach ($xavg as $row) {
 				$avg += $row['xvalue'];
 			}
 
-			$avg = $avg / count($xavg);
+			$avg = $avg / cacti_count($xavg);
 		}
 
 		if (cacti_sizeof($result)) {

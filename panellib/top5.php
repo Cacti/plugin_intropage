@@ -158,7 +158,7 @@ function top5_pollratio_levels(): array {
 
 	$parts = explode('/', $levels);
 
-	if (count($parts) != 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
+	if (cacti_count($parts) != 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
 		$parts = ['0.4', '0.2'];
 	}
 

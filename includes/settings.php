@@ -260,7 +260,7 @@ function intropage_user_admin_run_action($current_tab) {
 		FROM plugin_intropage_panel_definition
 		UNION
 		SELECT "favourite_graph", 1, "graphs", "Favorite Graphs", "green", "Allow you to add your favorite graphs to the dashboard of your choice"
-		ORDER BY level, class, name');
+		ORDER BY level, class, name') ?: [];
 
 	$header_label = __('[edit: %s]', db_fetch_cell_prepared('SELECT username FROM user_auth WHERE id = ?', [get_request_var('id')]));
 
@@ -413,7 +413,7 @@ function intropage_user_group_admin_run_action($current_tab) {
 		FROM plugin_intropage_panel_definition
 		UNION
 		SELECT "favourite_graph", 1, "graphs", "Favorite Graphs", "green", "Allow you to add your favorite graphs to the dashboard of your choice"
-		ORDER BY level, class, name');
+		ORDER BY level, class, name') ?: [];
 
 	$header_label = __('[edit: %s]', db_fetch_cell_prepared('SELECT name FROM user_auth_group WHERE id = ?', [get_request_var('id')]));
 
@@ -522,7 +522,7 @@ function intropage_user_admin_user_save($save) {
 	global $config;
 
 	if (get_nfilter_request_var('tab') == 'intropage_settings_edit') {
-		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition');
+		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
 
 		$user_id  = get_filter_request_var('id');
 
@@ -621,7 +621,7 @@ function intropage_user_group_admin_save($save) {
 	global $config;
 
 	if (get_nfilter_request_var('tab') == 'intropage_group_settings_edit') {
-		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition');
+		$panels   = db_fetch_assoc('SELECT * FROM plugin_intropage_panel_definition') ?: [];
 
 		$group_id  = get_filter_request_var('id');
 
@@ -689,7 +689,7 @@ function intropage_new_user_permission(int $user_id): void {
 	// Effective permissions are the union of the user's and their groups'
 	// sets, so defaults on the user row would widen what a group grants.
 	if (($user['permissions'] ?? '') == '' && !intropage_user_group_permissions_set($user_id)) {
-		$panels = db_fetch_assoc('SELECT panel_id FROM plugin_intropage_panel_definition WHERE level = 1');
+		$panels = db_fetch_assoc('SELECT panel_id FROM plugin_intropage_panel_definition WHERE level = 1') ?: [];
 
 		foreach ($panels as $panel) {
 			$permissions[$panel['panel_id']] = 'on';
