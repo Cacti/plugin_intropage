@@ -500,19 +500,41 @@ function top5_pollratio($panel, $user_id): void {
 	save_panel_result($panel, $user_id);
 }
 
-// ------------------------------------ top5_worst_ping -----------------------------------------------------
 /**
- * Apply the same saved dashboard context and device permissions as the card.
+ * Fetch the detail rows in the same dashboard and permission scope as the card.
  *
  * @param string $panel_id The registered Top 5 panel name.
  *
- * @return array The viewer's device scope and host condition.
+ * @return array The visible hosts ordered by the panel's metric.
  */
-function top5_detail_device_filter(string $panel_id): array {
+function top5_detail_hosts(string $panel_id): array {
+	$metrics = [
+		'top5_ping'         => ['avg_time, cur_time', 'cur_time DESC'],
+		'top5_availability' => ['availability', 'availability'],
+		'top5_polltime'     => ['polling_time', 'polling_time DESC'],
+		'top5_pollratio'    => ['failed_polls, total_polls, CAST(failed_polls/total_polls AS DECIMAL(5,4)) AS ratio', 'ratio DESC'],
+	];
+
+	if (!isset($metrics[$panel_id])) {
+		return [];
+	}
+
 	$user_id = (int) $_SESSION['sess_user_id'];
 	$state   = intropage_panel_filter_state($panel_id, $user_id, intropage_request_dashboard_id());
+	$scope   = intropage_device_filter($user_id, 'AND id', $state['vars']);
 
-	return intropage_device_filter($user_id, 'AND id', $state['vars']);
+	if ($scope['allowed'] === false && !$scope['simple']) {
+		return [];
+	}
+
+	[$columns, $order] = $metrics[$panel_id];
+
+	return db_fetch_assoc("SELECT id, description, $columns
+		FROM host
+		WHERE disabled != 'on'
+		" . $scope['cond'] . "
+		ORDER BY $order
+		LIMIT 40") ?: [];
 }
 
 /**
@@ -533,18 +555,7 @@ function top5_ping_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_ping');
-
-	if ($allowed_devices !== false || $simple_perms) {
-		$sql_worst_host = db_fetch_assoc("SELECT description, id, avg_time, cur_time
-			FROM host
-			WHERE disabled != 'on'
-			$q_host_cond
-			ORDER BY cur_time desc
-			LIMIT 40");
-	} else {
-		$sql_worst_host = [];
-	}
+	$sql_worst_host = top5_detail_hosts('top5_ping');
 
 	if (cacti_sizeof($sql_worst_host)) {
 		$color          = read_config_option('intropage_alert_worst_ping');
@@ -613,18 +624,7 @@ function top5_availability_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_availability');
-
-	if ($allowed_devices !== false || $simple_perms) {
-		$sql_worst_host = db_fetch_assoc("SELECT description, id, availability
-			FROM host
-			WHERE disabled != 'on'
-			$q_host_cond
-			ORDER BY availability
-			LIMIT 40");
-	} else {
-		$sql_worst_host = [];
-	}
+	$sql_worst_host = top5_detail_hosts('top5_availability');
 
 	if (cacti_sizeof($sql_worst_host)) {
 		[$yellow, $red] = top5_availability_levels();
@@ -690,18 +690,7 @@ function top5_polltime_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_polltime');
-
-	if ($allowed_devices !== false || $simple_perms) {
-		$sql_worst_host = db_fetch_assoc("SELECT id, description, polling_time
-			FROM host
-			WHERE disabled != 'on'
-			$q_host_cond
-			ORDER BY polling_time DESC
-			LIMIT 40");
-	} else {
-		$sql_worst_host = [];
-	}
+	$sql_worst_host = top5_detail_hosts('top5_polltime');
 
 	if (cacti_sizeof($sql_worst_host)) {
 		$color         = read_config_option('intropage_alert_worst_polling_time');
@@ -768,19 +757,7 @@ function top5_pollratio_detail(): array {
 		'detail' => '',
 	];
 
-	['simple' => $simple_perms, 'allowed' => $allowed_devices, 'cond' => $q_host_cond] = top5_detail_device_filter('top5_pollratio');
-
-	if ($allowed_devices !== false || $simple_perms) {
-		$sql_worst_host = db_fetch_assoc("SELECT id, description, failed_polls,
-			total_polls, CAST(failed_polls/total_polls AS DECIMAL(5,4)) AS ratio
-			FROM host
-			WHERE disabled != 'on'
-			$q_host_cond
-			ORDER BY ratio DESC
-			LIMIT 40");
-	} else {
-		$sql_worst_host = [];
-	}
+	$sql_worst_host = top5_detail_hosts('top5_pollratio');
 
 	if (cacti_sizeof($sql_worst_host)) {
 		[$red, $yellow] = top5_pollratio_levels();
