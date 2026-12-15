@@ -51,6 +51,10 @@ msgid "Disable panel move/enable copy text from panel"
 msgstr ""
 
 #: display.php
+msgid "Rename dashboards and set panel update frequencies"
+msgstr ""
+
+#: display.php
 msgid "Actions ..."
 msgstr ""
 
@@ -269,6 +273,10 @@ msgstr ""
 
 #: display.php includes/functions.php
 msgid "Close"
+msgstr ""
+
+#: display.php
+msgid "Dashboard Settings"
 msgstr ""
 
 #: display.php

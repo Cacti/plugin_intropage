@@ -7,6 +7,7 @@
 * feature: Site and Device filter changes last for the session; a Save button keeps them for the dashboard, and a Default button sets the dashboard shown first after login
 * issue: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed
 * issue: Use cacti_sizeof()/cacti_count() in place of the sizeof()/count() builtins
+* feature: Open the dashboard settings (dashboard names and panel update frequencies) from the cog in a dialog instead of replacing the page
 
 --- 5.0.2 ---
 
