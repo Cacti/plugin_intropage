@@ -195,6 +195,25 @@ function intropage_user_group_admin_tab(): void {
 }
 
 /**
+ * Load the panel choices only after the user or group record was read.
+ *
+ * @param array|false $account Stored user or group settings.
+ *
+ * @return array|false Panel choices, or false if either read failed.
+ */
+function intropage_permission_fields($account) {
+	if (!$account) {
+		return false;
+	}
+
+	return db_fetch_assoc('SELECT panel_id, level, class, name, alarm, description
+		FROM plugin_intropage_panel_definition
+		UNION
+		SELECT "favourite_graph", 1, "graphs", "Favorite Graphs", "green", "Allow you to add your favorite graphs to the dashboard of your choice"
+		ORDER BY level, class, name');
+}
+
+/**
  * User_admin_run_action hook: when the Intropage user-settings sub-tab
  * is active, renders a per-panel allow/disallow permissions form for
  * the edited user (grouped by system/user level and panel category),
@@ -247,7 +266,9 @@ function intropage_user_admin_run_action($current_tab) {
 		WHERE user_id = ?',
 		[get_request_var('id')]);
 
-	if (!$user) {
+	$fields = intropage_permission_fields($user);
+
+	if ($fields === false) {
 		print __esc('Unable to load panel permissions', 'intropage');
 
 		return false;
@@ -260,18 +281,6 @@ function intropage_user_admin_run_action($current_tab) {
 		$permissions['login_opts'] = $user['login_opts'];
 
 		$user = $permissions;
-	}
-
-	$fields = db_fetch_assoc('SELECT panel_id, level, class, name, alarm, description
-		FROM plugin_intropage_panel_definition
-		UNION
-		SELECT "favourite_graph", 1, "graphs", "Favorite Graphs", "green", "Allow you to add your favorite graphs to the dashboard of your choice"
-		ORDER BY level, class, name');
-
-	if ($fields === false) {
-		print __esc('Unable to load panel permissions', 'intropage');
-
-		return false;
 	}
 
 	$header_label = __('[edit: %s]', db_fetch_cell_prepared('SELECT username FROM user_auth WHERE id = ?', [get_request_var('id')]));
@@ -412,7 +421,9 @@ function intropage_user_group_admin_run_action($current_tab) {
 		WHERE user_group_id = ?',
 		[get_request_var('id')]);
 
-	if (!$group) {
+	$fields = intropage_permission_fields($group);
+
+	if ($fields === false) {
 		print __esc('Unable to load panel permissions', 'intropage');
 
 		return false;
@@ -425,18 +436,6 @@ function intropage_user_group_admin_run_action($current_tab) {
 		$permissions['login_opts']       = $group['login_opts'];
 
 		$group = $permissions;
-	}
-
-	$fields = db_fetch_assoc('SELECT panel_id, level, class, name, alarm, description
-		FROM plugin_intropage_panel_definition
-		UNION
-		SELECT "favourite_graph", 1, "graphs", "Favorite Graphs", "green", "Allow you to add your favorite graphs to the dashboard of your choice"
-		ORDER BY level, class, name');
-
-	if ($fields === false) {
-		print __esc('Unable to load panel permissions', 'intropage');
-
-		return false;
 	}
 
 	$header_label = __('[edit: %s]', db_fetch_cell_prepared('SELECT name FROM user_auth_group WHERE id = ?', [get_request_var('id')]));

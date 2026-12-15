@@ -207,7 +207,8 @@ describe('permission forms', function () {
 	it('withholds the user form on a read error', function (string $failure) {
 		$GLOBALS['__test_request'] = ['id' => '3'];
 		$GLOBALS['__test_query']   = failed_query_handler([$failure], [
-			'SELECT * FROM plugin_intropage_user_auth' => ['user_id' => 3],
+			'SELECT COUNT(*)' => '1',
+			'FROM plugin_intropage_user_auth' => ['user_id' => 3],
 		]);
 
 		ob_start();
@@ -217,12 +218,13 @@ describe('permission forms', function () {
 		expect($result)->toBeFalse()
 			->and($html)->toContain('Unable to load panel permissions')->not->toContain('selectAllPerms')
 			->and(isset($GLOBALS['__test_form_fields']))->toBeFalse();
-	})->with(['UNION', 'SELECT * FROM plugin_intropage_user_auth']);
+	})->with(['UNION', 'FROM plugin_intropage_user_auth']);
 
 	it('withholds the group form on a read error', function (string $failure) {
 		$GLOBALS['__test_request'] = ['id' => '2'];
 		$GLOBALS['__test_query']   = failed_query_handler([$failure], [
-			'SELECT * FROM plugin_intropage_user_group_auth' => ['user_group_id' => 2],
+			'SELECT COUNT(*)' => '1',
+			'FROM plugin_intropage_user_group_auth' => ['user_group_id' => 2],
 		]);
 
 		ob_start();
@@ -232,7 +234,7 @@ describe('permission forms', function () {
 		expect($result)->toBeFalse()
 			->and($html)->toContain('Unable to load panel permissions')->not->toContain('selectAllPerms')
 			->and(isset($GLOBALS['__test_form_fields']))->toBeFalse();
-	})->with(['UNION', 'SELECT * FROM plugin_intropage_user_group_auth']);
+	})->with(['UNION', 'FROM plugin_intropage_user_group_auth']);
 });
 
 describe('permission saves', function () {
