@@ -1182,22 +1182,40 @@ function intropage_open_details(panel_id) {
 }
 
 // Open the dashboard settings (dashboard names and panel update frequencies)
-// in a modal dialog. Saving posts the form and reloads the dashboard so the
-// new names show in the Dashboard dropdown.
+// in a non-modal dialog. Saving posts the form and reloads the dashboard so
+// the new names show in the Dashboard dropdown. The cog stays usable while the
+// dialog is open, so it brings back the open dialog, keeping its edits and any
+// pending save, instead of loading a second one.
+var intropage_settings_loading = false;
+
 function intropage_open_settings() {
-	var url = urlPath + 'plugins/intropage/intropage.php';
+	var url   = urlPath + 'plugins/intropage/intropage.php';
+	var $open = $('#intropage_settings_dialog');
+
+	if ($open.length && $open.dialog('instance')) {
+		$open.dialog('moveToTop');
+
+		return;
+	}
+
+	if (intropage_settings_loading) {
+		return;
+	}
+
+	intropage_settings_loading = true;
 
 	$.get(url, { action: 'configure', header: 'false' })
 	.done(function(data) {
+		intropage_settings_loading = false;
+
 		checkForRedirects(data, url);
 
-		var $stale = $('#intropage_settings_dialog');
-
-		if ($stale.dialog('instance')) {
-			$stale.dialog('destroy');
+		// a dialog opened meanwhile keeps its edits; drop this late reply
+		if ($('#intropage_settings_dialog').dialog('instance')) {
+			return;
 		}
 
-		$stale.remove();
+		$('#intropage_settings_dialog').remove();
 
 		var $dialog = $('<div id="intropage_settings_dialog"></div>').html(data).appendTo('body');
 		var $form   = $dialog.find('form');
@@ -1222,20 +1240,13 @@ function intropage_open_settings() {
 			.done(function() {
 				saving = false;
 
-				if ($dialog.dialog('instance')) {
-					$dialog.dialog('destroy');
-				}
-
-				$dialog.remove();
+				$dialog.dialog('destroy').remove();
 				load_dashboard(dashboard_id);
 			})
 			.fail(function(reply) {
 				saving = false;
 
-				// reopening from the cog may have replaced this dialog meanwhile
-				if ($dialog.dialog('instance')) {
-					$buttons.button('enable');
-				}
+				$buttons.button('enable');
 
 				getPresentHTTPErrorOrRedirect(reply, url);
 			});
@@ -1278,6 +1289,8 @@ function intropage_open_settings() {
 		$dialog.dialog('option', 'position', { my: 'center', at: 'center', of: window });
 	})
 	.fail(function(data) {
+		intropage_settings_loading = false;
+
 		getPresentHTTPErrorOrRedirect(data, url);
 	});
 }
