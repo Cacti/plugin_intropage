@@ -8,10 +8,8 @@
 */
 
 /*
- * A failed query (false from the db_fetch_* helpers) is treated as no rows:
- * the panels, the permission forms and the permission saves carry on without
- * a TypeError or a foreach warning. Also covers the permission saves of the
- * user and user group settings tabs.
+ * Panel queries may return false. Rendering should tolerate missing data,
+ * while permission forms and saves must preserve the stored permissions.
  */
 
 require_once __DIR__ . '/../../includes/functions.php';
@@ -206,31 +204,35 @@ describe('failed panel queries', function () {
 });
 
 describe('permission forms', function () {
-	it('renders the user form without panels when the panel list cannot be read', function () {
+	it('withholds the user form on a read error', function (string $failure) {
 		$GLOBALS['__test_request'] = ['id' => '3'];
-		$GLOBALS['__test_query']   = failed_query_handler(['UNION']);
+		$GLOBALS['__test_query']   = failed_query_handler([$failure], [
+			'SELECT * FROM plugin_intropage_user_auth' => ['user_id' => 3],
+		]);
 
 		ob_start();
 		$result = intropage_user_admin_run_action('intropage_settings_edit');
 		$html   = ob_get_clean();
 
 		expect($result)->toBeFalse()
-			->and($html)->toContain('You can Allow/Disallow Panels for User')
-			->and($GLOBALS['__test_form_fields'])->toBe([]);
-	});
+			->and($html)->toContain('Unable to load panel permissions')->not->toContain('selectAllPerms')
+			->and(isset($GLOBALS['__test_form_fields']))->toBeFalse();
+	})->with(['UNION', 'SELECT * FROM plugin_intropage_user_auth']);
 
-	it('renders the group form without panels when the panel list cannot be read', function () {
+	it('withholds the group form on a read error', function (string $failure) {
 		$GLOBALS['__test_request'] = ['id' => '2'];
-		$GLOBALS['__test_query']   = failed_query_handler(['UNION']);
+		$GLOBALS['__test_query']   = failed_query_handler([$failure], [
+			'SELECT * FROM plugin_intropage_user_group_auth' => ['user_group_id' => 2],
+		]);
 
 		ob_start();
 		$result = intropage_user_group_admin_run_action('intropage_group_settings_edit');
 		$html   = ob_get_clean();
 
 		expect($result)->toBeFalse()
-			->and($html)->toContain('You can Allow/Disallow Panels for Group')
-			->and($GLOBALS['__test_form_fields'])->toBe([]);
-	});
+			->and($html)->toContain('Unable to load panel permissions')->not->toContain('selectAllPerms')
+			->and(isset($GLOBALS['__test_form_fields']))->toBeFalse();
+	})->with(['UNION', 'SELECT * FROM plugin_intropage_user_group_auth']);
 });
 
 describe('permission saves', function () {
@@ -250,7 +252,7 @@ describe('permission saves', function () {
 			'WHERE panel_id = ?'                              => fn ($params) => $params[0] === 'cpuload' ? ['level' => 0, 'priority' => 10, 'alarm' => 'red', 'refresh' => 60] : [],
 		]);
 
-		intropage_save_user_permissions(3);
+		expect(intropage_save_user_permissions(3))->toBeTrue();
 
 		$rows = array_column($GLOBALS['__test_saves'], 'row');
 
@@ -266,7 +268,7 @@ describe('permission saves', function () {
 			'SELECT * FROM plugin_intropage_panel_definition' => [['panel_id' => 'ntp_dns'], ['panel_id' => 'maint']],
 		]);
 
-		intropage_save_user_permissions(3);
+		expect(intropage_save_user_permissions(3))->toBeTrue();
 
 		$updates = failed_query_writes('UPDATE plugin_intropage_user_auth');
 
@@ -276,32 +278,70 @@ describe('permission saves', function () {
 			->and($GLOBALS['__test_saves'])->toBe([]);
 	});
 
-	it('saves no user panel when the panel list cannot be read', function () {
+	it('preserves user and group permissions on a failed lookup', function () {
 		$GLOBALS['__test_columns']['plugin_intropage_user_auth.permissions'] = true;
-		$GLOBALS['__test_query'] = failed_query_handler(['SELECT * FROM plugin_intropage_panel_definition']);
+		$GLOBALS['__test_request'] = ['favourite_graph' => 'on'];
+		$GLOBALS['__test_query']   = failed_query_handler(['SELECT * FROM plugin_intropage_panel_definition']);
 
-		intropage_save_user_permissions(3);
-
-		expect(failed_query_writes('SET permissions = ?')[0]['params'])->toBe(['[]', 3]);
+		expect(intropage_save_user_permissions(3))->toBeFalse()
+			->and(intropage_save_group_permissions(2))->toBeFalse()
+			->and(failed_query_writes('SET permissions = ?'))->toBe([])
+			->and($GLOBALS['__test_saves'])->toBe([]);
 	});
 
-	it('saves the group permissions, and none when the panel list cannot be read', function () {
+	it('allows an empty permission list when the lookup succeeds', function () {
+		$GLOBALS['__test_columns']['plugin_intropage_user_auth.permissions'] = true;
+		$GLOBALS['__test_query'] = failed_query_handler([]);
+
+		expect(intropage_save_user_permissions(3))->toBeTrue()
+			->and(intropage_save_group_permissions(2))->toBeTrue()
+			->and(array_column(failed_query_writes('SET permissions = ?'), 'params'))->toBe([['[]', 3], ['[]', 2]]);
+	});
+
+	it('keeps the saved permissions when a new panel row cannot be created', function () {
+		$GLOBALS['__test_columns']['plugin_intropage_user_auth.permissions'] = true;
+		$GLOBALS['__test_request']   = ['favourite_graph' => 'on'];
+		$GLOBALS['__test_query']     = failed_query_handler([]);
+		$GLOBALS['__test_insert_id'] = false;
+
+		try {
+			expect(intropage_save_user_permissions(3))->toBeFalse()
+				->and(failed_query_writes('SET permissions = ?'))->toBe([]);
+		} finally {
+			unset($GLOBALS['__test_insert_id']);
+		}
+	});
+
+	it('reports failed permission updates to the save hooks', function () {
+		$GLOBALS['__test_columns']['plugin_intropage_user_auth.permissions'] = true;
+		$GLOBALS['__test_query']             = failed_query_handler([], [
+			'SELECT * FROM plugin_intropage_panel_definition' => [['panel_id' => 'ntp_dns']],
+			'SELECT id FROM plugin_intropage_panel_data'      => '4',
+		]);
+		$GLOBALS['__test_db_execute_result'] = false;
+
+		try {
+			expect(intropage_save_user_permissions(3))->toBeFalse()
+				->and(intropage_save_group_permissions(2))->toBeFalse();
+
+			$GLOBALS['__test_columns'] = [];
+			expect(intropage_save_user_permissions(3))->toBeFalse();
+		} finally {
+			unset($GLOBALS['__test_db_execute_result']);
+		}
+	});
+
+	it('saves selected group permissions', function () {
 		$GLOBALS['__test_request'] = ['ntp_dns' => 'on', 'favourite_graph' => 'on'];
 		$GLOBALS['__test_query']   = failed_query_handler([], [
 			'SELECT * FROM plugin_intropage_panel_definition' => [['panel_id' => 'ntp_dns'], ['panel_id' => 'cpuload']],
 		]);
 
-		intropage_save_group_permissions(2);
-
-		$GLOBALS['__test_request'] = [];
-		$GLOBALS['__test_query']   = failed_query_handler(['SELECT * FROM plugin_intropage_panel_definition']);
-
-		intropage_save_group_permissions(2);
+		expect(intropage_save_group_permissions(2))->toBeTrue();
 
 		$updates = failed_query_writes('UPDATE plugin_intropage_user_group_auth');
 
-		expect($updates)->toHaveCount(2)
-			->and($updates[0]['params'])->toBe([json_encode(['ntp_dns' => 'on', 'cpuload' => '', 'favourite_graph' => 'on']), 2])
-			->and($updates[1]['params'])->toBe(['[]', 2]);
+		expect($updates)->toHaveCount(1)
+			->and($updates[0]['params'])->toBe([json_encode(['ntp_dns' => 'on', 'cpuload' => '', 'favourite_graph' => 'on']), 2]);
 	});
 });
