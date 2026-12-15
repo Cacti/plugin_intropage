@@ -138,21 +138,23 @@ function register_analyze(): array {
 		],
 		'analyse_sites' => [
 			'name'         => __('Sites', 'intropage'),
-			'description'  => __('Analyze Sites', 'intropage'),
+			'description'  => __('Device, threshold and maintenance counts per site', 'intropage'),
 			'class'        => 'analyze',
-			'level'        => PANEL_SYSTEM,
+			'level'        => PANEL_USER,
 			'refresh'      => 300,
-			'trefresh'     => true,
+			'trefresh'     => false,
 			'force'        => true,
 			'width'        => 'quarter-panel',
 			'height'       => 'normal',
 			'height_fixed' => true,
 			'priority'     => 56,
-			'alarm'        => 'green',
+			'alarm'        => 'grey',
 			'requires'     => false,
 			'update_func'  => 'analyse_sites',
 			'details_func' => 'analyse_sites_detail',
-			'trends_func'  => ''
+			'trends_func'  => false,
+			// Narrowed by the dashboard's Site and Device filters
+			'request_vars' => intropage_context_request_vars(),
 		],
 	];
 
@@ -1252,168 +1254,221 @@ function analyse_ds_stats($panel, $user_id, $timespan = 0): void {
 
 // ------------------------------------ analyse_sites -----------------------------------------------------
 /**
- * Data-update function for the 'analyse_sites' panel: analyzes the
- * biggest sites for host down and threshold issues. Called
- * from intropage_gather_stats()/get_panel() via the panel definition's
- * 'update_func'.
+ * Data-update function for the 'analyse_sites' panel: lists the sites with
+ * the most devices the user may see, with their device, threshold and
+ * maintenance counts. Called via the panel definition's 'update_func'.
  *
  * @param array $panel   The panel's current definition/data row.
- * @param int   $user_id The id of the user the panel is being rendered
- *                       for, used to save the result.
+ * @param int   $user_id The id of the user the panel is rendered for.
  *
  * @return void
  */
-function analyse_sites($panel, $user_id): void
-{
-	global $config;
-
-	$lines            = intropage_get_lines($user_id);
-	$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $user_id);
+function analyse_sites($panel, $user_id): void {
+	$user_id        = (int) $user_id;
 	$panel['alarm'] = 'grey';
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
-
-	$sites = db_fetch_assoc('SELECT site_id, count(id) as devices
-		FROM host GROUP BY site_id ORDER BY devices DESC LIMIT ' . $lines);
-
-	if (cacti_sizeof($sites) > 0) {
-
-		$maint_count = 0;
-		$panel['data']  = '<table class="cactiTable">';
-		$panel['data'] .=
-			'<tr class="tableHeader">' .
-				'<th class="left">' . __('Site', 'intropage') . '</th>' .
-				'<th class="left">' . __('Total', 'intropage') . '</th>' .
-				'<th class="left">' . __('Up', 'intropage') . '</th>' .
-				'<th class="left">' . __('Down', 'intropage') . '</th>';
-
-		if (api_plugin_is_enabled('thold')) {
-			$panel['data'] .= '<th class="left">' . __('Thold', 'intropage') . '</th>';
-		}
-
-		if (api_plugin_is_enabled('maint')) {
-			$panel['data'] .= '<th class="left">' . __('Maintenance', 'intropage') . '</th>';
-		}
-
-		$panel['data'] .= '</tr>';
-
-		foreach ($sites as $site) {
-			$row = db_fetch_row('SELECT name,
-				SUM(status = 3 or status = 2) AS up,
-				SUM(status = 1) AS down,
-				count(host.id) as total
-				FROM host
-				LEFT JOIN sites
-				ON host.site_id = sites.id
-				WHERE site_id = ' . $site['site_id']);
-
-			if ($site['site_id'] == 0) {
-				$row['name'] = __('Without site', 'intropage');
-			}
-
-			$panel['data'] .= sprintf(
-				'<tr><td>%s</td><td>%d</td><td>%d</td><td>%d</td>',
-				$row['name'],
-				$row['total'],
-				$row['up'],
-				$row['down']
-			);
-
-			if (api_plugin_is_enabled('thold')) {
-
-				$tholds = db_fetch_cell_prepared(
-					"SELECT
-					COUNT(DISTINCT CASE
-					WHEN td.thold_alert != 0 OR td.bl_alert > 0
-					THEN td.id
-					END) AS breached_or_triggered
-					FROM thold_data td
-					INNER JOIN graph_local gl
-					ON gl.id = td.local_graph_id
-					INNER JOIN host h
-					ON h.id = gl.host_id
-					WHERE h.status = 3
-					AND td.thold_enabled = 'on'
-					AND td.thold_per_enabled = 'on'
-					AND h.site_id = ?",
-					[$site['site_id']]
-				);
-
-				$panel['data'] .= sprintf('<td>%d</td>', $tholds);
-			}
-
-			if (api_plugin_is_enabled('maint')) {
-
-				$sched_actual = [];
-
-				$sched = db_fetch_assoc("SELECT *
-					FROM plugin_maint_schedules
-					WHERE enabled = 'on'");
-
-				foreach ($sched as $sc) {
-
-					$t = time();
-
-					switch ($sc['mtype']) {
-						case 1:
-							if ($t > $sc['stime'] && $t < $sc['etime']) {
-								$sched_actual[] = $sc['id'];
-							}
-
-							break;
-						case 2: // Recurring
-							if ($sc['etime'] < $t) {
-								if ($sc['minterval'] <= 0 || $sc['minterval'] % 86400 !== 0) {
-									break;
-								}
-
-								$starttimelocal = (new DateTime('@' . strval($sc['stime'])))->setTimezone(new DateTimeZone(date_default_timezone_get()));
-								$endtimelocal   = (new DateTime('@' . strval($sc['etime'])))->setTimezone(new DateTimeZone(date_default_timezone_get()));
-								$nowtime        = new DateTime();
-								// add interval days
-								$addday = new DateInterval('P' . strval($sc['minterval'] / 86400) . 'D');
-
-								while ($endtimelocal < $nowtime) {
-									$starttimelocal = $starttimelocal->add($addday);
-									$endtimelocal   = $endtimelocal->add($addday);
-								}
-
-								$sc['stime'] = $starttimelocal->getTimestamp();
-								$sc['etime'] = $endtimelocal->getTimestamp();
-							}
-
-							if ($t > $sc['stime'] && $t < $sc['etime']) {
-								$sched_actual[] = $sc['id'];
-							}
-
-							break;
-					}
-				}
-
-				foreach ($sched_actual as $sch) {
-
-					$maint_count = db_fetch_cell_prepared(
-						'SELECT COUNT(*)
-							FROM plugin_maint_hosts AS pmh
-							LEFT JOIN host AS h ON h.id=pmh.host
-							WHERE pmh.schedule = ?
-							AND h.site_id = ?',
-						[$sch, $site['site_id']]
-					);
-				}
-
-				$panel['data'] .= sprintf('<td>%d</td>', $maint_count);
-
-			}
-		}
-		$panel['data'] .= '</table>';
-	} else {
-		$panel['data'] .= __('No devices found', 'intropage');
-	}
+	$panel['data']  = analyse_sites_table($user_id, $panel['vars'] ?? [], intropage_get_lines($user_id));
 
 	save_panel_result($panel, $user_id);
+}
+
+/**
+ * Renders the sites table shared by the 'analyse_sites' panel and its
+ * detail view. Disabled and deleted devices are left out, as in the Site
+ * Map panel. Total also counts the devices whose status is unknown.
+ *
+ * @param int   $user_id The user the table is rendered for.
+ * @param array $vars    The dashboard Site and Device filter values.
+ * @param int   $limit   The maximum number of sites, 0 for all of them.
+ *
+ * @return string The table HTML, or a message when no device is found.
+ */
+function analyse_sites_table(int $user_id, array $vars, int $limit): string {
+	['simple' => $simple, 'allowed' => $allowed, 'cond' => $cond] = intropage_device_filter($user_id, 'AND h.id', $vars);
+
+	$sites = [];
+
+	if ($simple || $allowed !== false) {
+		$sites = db_fetch_assoc("SELECT h.site_id, s.name,
+			COUNT(h.id) AS total,
+			SUM(h.status = 3) AS up,
+			SUM(h.status = 2) AS recovering,
+			SUM(h.status = 1) AS down
+			FROM host AS h
+			LEFT JOIN sites AS s
+			ON s.id = h.site_id
+			WHERE h.disabled != 'on'
+			AND h.deleted = ''
+			$cond
+			GROUP BY h.site_id, s.name
+			ORDER BY total DESC, s.name" . ($limit > 0 ? ' LIMIT ' . $limit : '')) ?: [];
+	}
+
+	if (!cacti_sizeof($sites)) {
+		return __('No devices found', 'intropage');
+	}
+
+	$site_ids = array_map('intval', array_column($sites, 'site_id'));
+	$columns  = [];
+
+	if (api_plugin_is_enabled('thold')) {
+		$columns[__('Thold', 'intropage')] = analyse_sites_thold_counts($site_ids, $cond);
+	}
+
+	if (api_plugin_is_enabled('maint')) {
+		$columns[__('Maintenance', 'intropage')] = analyse_sites_maint_counts($site_ids, $cond, time());
+	}
+
+	$html = '<table class="cactiTable">' .
+		'<tr class="tableHeader">' .
+			'<th class="left">' . __('Site', 'intropage') . '</th>' .
+			'<th class="right">' . __('Total', 'intropage') . '</th>' .
+			'<th class="right">' . __('Up', 'intropage') . '</th>' .
+			'<th class="right">' . __('Recovering', 'intropage') . '</th>' .
+			'<th class="right">' . __('Down', 'intropage') . '</th>';
+
+	foreach (array_keys($columns) as $title) {
+		$html .= '<th class="right">' . $title . '</th>';
+	}
+
+	$html .= '</tr>';
+
+	foreach ($sites as $site) {
+		$site_id = (int) $site['site_id'];
+
+		if ($site_id == 0) {
+			$name = __('Without site', 'intropage');
+		} elseif ((string) $site['name'] === '') {
+			$name = __('Removed Site (ID: %s)', $site_id, 'intropage');
+		} else {
+			$name = $site['name'];
+		}
+
+		$html .= '<tr><td class="left">' . html_escape($name) . '</td>';
+
+		foreach (['total', 'up', 'recovering', 'down'] as $key) {
+			$html .= '<td class="right">' . number_format_i18n((int) $site[$key]) . '</td>';
+		}
+
+		foreach ($columns as $counts) {
+			$html .= '<td class="right">' . number_format_i18n((int) ($counts[$site_id] ?? 0)) . '</td>';
+		}
+
+		$html .= '</tr>';
+	}
+
+	return $html . '</table>';
+}
+
+/**
+ * Counts the breached thresholds of each site, with the same breached
+ * condition as the Thold panel.
+ *
+ * @param array<int> $site_ids The sites to count.
+ * @param string     $cond     The device filter condition on h.id.
+ *
+ * @return array<int, int> The breached thresholds keyed by site id.
+ */
+function analyse_sites_thold_counts(array $site_ids, string $cond): array {
+	$breached = command_thold_conditions()['breached'];
+
+	$rows = db_fetch_assoc_prepared("SELECT h.site_id, COUNT(DISTINCT td.id) AS tholds
+		FROM thold_data AS td
+		INNER JOIN graph_local AS gl
+		ON gl.id = td.local_graph_id
+		INNER JOIN host AS h
+		ON h.id = gl.host_id
+		WHERE $breached
+		AND h.disabled != 'on'
+		AND h.deleted = ''
+		AND h.site_id IN (" . implode(',', array_fill(0, cacti_count($site_ids), '?')) . ")
+		$cond
+		GROUP BY h.site_id",
+		$site_ids) ?: [];
+
+	return array_map('intval', array_column($rows, 'tholds', 'site_id'));
+}
+
+/**
+ * Counts the devices of each site that are in an active maintenance
+ * schedule. A device in more than one active schedule is counted once.
+ *
+ * @param array<int> $site_ids The sites to count.
+ * @param string     $cond     The device filter condition on h.id.
+ * @param int        $now      The current time.
+ *
+ * @return array<int, int> The devices in maintenance keyed by site id.
+ */
+function analyse_sites_maint_counts(array $site_ids, string $cond, int $now): array {
+	$schedules = analyse_sites_active_schedules(db_fetch_assoc("SELECT id, mtype, stime, etime, minterval
+		FROM plugin_maint_schedules
+		WHERE enabled = 'on'") ?: [], $now);
+
+	if (!cacti_sizeof($schedules)) {
+		return [];
+	}
+
+	$rows = db_fetch_assoc_prepared('SELECT h.site_id, COUNT(DISTINCT h.id) AS devices
+		FROM plugin_maint_hosts AS pmh
+		INNER JOIN host AS h
+		ON h.id = pmh.host
+		WHERE pmh.type = 1
+		AND pmh.schedule IN (' . implode(',', array_fill(0, cacti_count($schedules), '?')) . ")
+		AND h.disabled != 'on'
+		AND h.deleted = ''
+		AND h.site_id IN (" . implode(',', array_fill(0, cacti_count($site_ids), '?')) . ")
+		$cond
+		GROUP BY h.site_id",
+		array_merge($schedules, $site_ids)) ?: [];
+
+	return array_map('intval', array_column($rows, 'devices', 'site_id'));
+}
+
+/**
+ * Picks the maintenance schedules that are active at the given time. A
+ * recurring schedule whose window has passed is moved forward by whole
+ * intervals in local time, so its hour holds across daylight saving changes.
+ *
+ * @param array $schedules The enabled plugin_maint_schedules rows.
+ * @param int   $now       The current time.
+ *
+ * @return array<int> The ids of the active schedules.
+ */
+function analyse_sites_active_schedules(array $schedules, int $now): array {
+	$active = [];
+
+	foreach ($schedules as $schedule) {
+		$start = (int) $schedule['stime'];
+		$end   = (int) $schedule['etime'];
+
+		if ($schedule['mtype'] == 2 && $end < $now) {
+			$interval = (int) $schedule['minterval'];
+
+			if ($interval <= 0 || $interval % 86400 != 0) {
+				continue;
+			}
+
+			$zone  = new DateTimeZone(date_default_timezone_get());
+			$step  = new DateInterval('P' . ($interval / 86400) . 'D');
+			$first = (new DateTime('@' . $start))->setTimezone($zone);
+			$last  = (new DateTime('@' . $end))->setTimezone($zone);
+
+			while ($last->getTimestamp() < $now) {
+				$first->add($step);
+				$last->add($step);
+			}
+
+			$start = $first->getTimestamp();
+			$end   = $last->getTimestamp();
+		} elseif ($schedule['mtype'] != 1 && $schedule['mtype'] != 2) {
+			continue;
+		}
+
+		if ($now > $start && $now < $end) {
+			$active[] = (int) $schedule['id'];
+		}
+	}
+
+	return $active;
 }
 
 /**
@@ -2387,178 +2442,18 @@ function analyse_tree_host_graph_detail(): array {
 
 // ------------------------------------ analyse_sites_detail----------------------------------------------
 /**
- * Detail-view renderer for the 'analyse_sites' panel, showing an
- * expanded list of the sites. Called via the
- * panel definition's 'details_func' when the user opens the panel's
- * detail view.
+ * Detail-view renderer for the 'analyse_sites' panel: lists every site
+ * the user may see. Called via the panel definition's 'details_func'.
  *
- * @return array The populated $panel array, including the rendered
- *               'detail' HTML.
+ * @return array The panel name, alarm and rendered 'detail' HTML.
  */
+function analyse_sites_detail(): array {
+	$user_id = (int) ($_SESSION['sess_user_id'] ?? read_config_option('admin_user'));
+	$state   = intropage_panel_filter_state('analyse_sites', $user_id, intropage_request_dashboard_id());
 
-
-function analyse_sites_detail(): array
-{
-	global $config;
-
-	if (isset($_SESSION['sess_user_id'])) {
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $_SESSION['sess_user_id']);
-	} else {
-		$admin_user       = read_config_option('admin_user');
-		$important_period = read_user_setting('intropage_important_period', read_config_option('intropage_important_period'), false, $admin_user);
-	}
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
-
-	$panel = [
-		'name'   => __('Analyze Tree, Graphs, Hosts', 'intropage'),
+	return [
+		'name'   => __('Sites', 'intropage'),
 		'alarm'  => 'grey',
-		'detail' => '',
+		'detail' => analyse_sites_table($user_id, $state['vars'], 0),
 	];
-
-	if ($important_period == -1) {
-		$important_period = time();
-	}
-
-	$sites = db_fetch_assoc('SELECT site_id, count(id) as devices
-		FROM host GROUP BY site_id ORDER BY devices DESC');
-
-	if (cacti_sizeof($sites) > 0) {
-
-		$maint_count = 0;
-		$panel['detail']  = '<table class="cactiTable">';
-		$panel['detail'] .=
-			'<tr class="tableHeader">' .
-				'<th class="left">' . __('Site', 'intropage') . '</th>' .
-				'<th class="left">' . __('Total', 'intropage') . '</th>' .
-				'<th class="left">' . __('Up', 'intropage') . '</th>' .
-				'<th class="left">' . __('Down', 'intropage') . '</th>';
-
-		if (api_plugin_is_enabled('thold')) {
-			$panel['detail'] .= '<th class="left">' . __('Thold', 'intropage') . '</th>';
-		}
-
-		if (api_plugin_is_enabled('maint')) {
-			$panel['detail'] .= '<th class="left">' . __('Maintenance', 'intropage') . '</th>';
-		}
-
-		$panel['detail'] .= '</tr>';
-
-		foreach ($sites as $site) {
-			$row = db_fetch_row('SELECT name,
-				SUM(status = 3 or status = 2) AS up,
-				SUM(status = 1) AS down,
-				count(host.id) as total
-				FROM host
-				LEFT JOIN sites
-				ON host.site_id = sites.id
-				WHERE site_id = ' . $site['site_id']);
-
-			if ($site['site_id'] == 0) {
-				$row['name'] = __('Without site', 'intropage');
-			}
-
-			$panel['detail'] .= sprintf(
-				'<tr><td>%s</td><td>%d</td><td>%d</td><td>%d</td>',
-				$row['name'],
-				$row['total'],
-				$row['up'],
-				$row['down']
-			);
-
-			if (api_plugin_is_enabled('thold')) {
-
-				$tholds = db_fetch_cell_prepared(
-					"SELECT
-					COUNT(DISTINCT CASE
-					WHEN td.thold_alert != 0 OR td.bl_alert > 0
-					THEN td.id
-					END) AS breached_or_triggered
-					FROM thold_data td
-					INNER JOIN graph_local gl
-					ON gl.id = td.local_graph_id
-					INNER JOIN host h
-					ON h.id = gl.host_id
-					WHERE h.status = 3
-					AND td.thold_enabled = 'on'
-					AND td.thold_per_enabled = 'on'
-					AND h.site_id = ?",
-					[$site['site_id']]
-				);
-
-				$panel['detail'] .= sprintf('<td>%d</td>', $tholds);
-			}
-
-			if (api_plugin_is_enabled('maint')) {
-
-				$sched_actual = [];
-
-				$sched = db_fetch_assoc("SELECT *
-					FROM plugin_maint_schedules
-					WHERE enabled = 'on'");
-
-				foreach ($sched as $sc) {
-
-					$t = time();
-
-					switch ($sc['mtype']) {
-						case 1:
-							if ($t > $sc['stime'] && $t < $sc['etime']) {
-								$sched_actual[] = $sc['id'];
-							}
-
-							break;
-						case 2: // Recurring
-							if ($sc['etime'] < $t) {
-								if ($sc['minterval'] <= 0 || $sc['minterval'] % 86400 !== 0) {
-									break;
-								}
-
-								$starttimelocal = (new DateTime('@' . strval($sc['stime'])))->setTimezone(new DateTimeZone(date_default_timezone_get()));
-								$endtimelocal   = (new DateTime('@' . strval($sc['etime'])))->setTimezone(new DateTimeZone(date_default_timezone_get()));
-								$nowtime        = new DateTime();
-								// add interval days
-								$addday = new DateInterval('P' . strval($sc['minterval'] / 86400) . 'D');
-
-								while ($endtimelocal < $nowtime) {
-									$starttimelocal = $starttimelocal->add($addday);
-									$endtimelocal   = $endtimelocal->add($addday);
-								}
-
-								$sc['stime'] = $starttimelocal->getTimestamp();
-								$sc['etime'] = $endtimelocal->getTimestamp();
-							}
-
-							if ($t > $sc['stime'] && $t < $sc['etime']) {
-								$sched_actual[] = $sc['id'];
-							}
-
-							break;
-					}
-				}
-
-				foreach ($sched_actual as $sch) {
-
-					$maint_count = db_fetch_cell_prepared(
-						'SELECT COUNT(*)
-							FROM plugin_maint_hosts AS pmh
-							LEFT JOIN host AS h ON h.id=pmh.host
-							WHERE pmh.schedule = ?
-							AND h.site_id = ?',
-						[$sch, $site['site_id']]
-					);
-				}
-
-				$panel['detail'] .= sprintf('<td>%d</td>', $maint_count);
-
-			}
-		}
-		$panel['detail'] .= '</table>';
-	} else {
-		$panel['detail'] .= __('No devices found', 'intropage');
-	}
-
-	return $panel;
 }

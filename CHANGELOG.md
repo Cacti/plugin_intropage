@@ -8,7 +8,7 @@
 * issue: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed
 * issue: Use cacti_sizeof()/cacti_count() in place of the sizeof()/count() builtins
 * feature: Open the dashboard settings (dashboard names and panel update frequencies) from the cog in a dialog instead of replacing the page
-* feature#539: Add Sites panel
+* feature#539: Add a Sites panel with device, threshold and maintenance counts per site
 
 --- 5.0.2 ---
 
