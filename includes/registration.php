@@ -688,14 +688,18 @@ function intropage_disable_panel_registration(string $panel_id): bool {
  *
  * @param string $panel_id The registered panel id to remove.
  *
- * @return bool True when a registration existed and was removed.
+ * @return bool True when a registration existed and was removed; false when
+ *              none exists or its panel could not be withdrawn, in which
+ *              case the registration is kept so a later call can retry.
  */
 function intropage_unregister_panel(string $panel_id): bool {
 	if (!intropage_panel_registration_exists($panel_id)) {
 		return false;
 	}
 
-	intropage_retract_panel_registration($panel_id);
+	if (!intropage_retract_panel_registration($panel_id)) {
+		return false;
+	}
 
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_registration
 		WHERE panel_id = ?',
@@ -779,19 +783,28 @@ function intropage_apply_panel_registration(string $panel_id): void {
 /**
  * Withdraws a panel from the live tables without touching its registration
  * row: deletes its dashboard placements, data rows and definition row. Shared
- * by the disable, unregister and prune paths.
+ * by the disable, unregister and prune paths. Nothing is deleted when the
+ * panel's data rows cannot be read, since the placements are found through
+ * them and would otherwise be orphaned for good.
  *
  * @param string $panel_id The panel id to withdraw.
  *
- * @return void
+ * @return bool True when the panel was withdrawn, false when its data rows
+ *              could not be read.
  */
-function intropage_retract_panel_registration(string $panel_id): void {
-	$ids = array_column(db_fetch_assoc_prepared('SELECT id
+function intropage_retract_panel_registration(string $panel_id): bool {
+	$rows = db_fetch_assoc_prepared('SELECT id
 		FROM plugin_intropage_panel_data
 		WHERE panel_id = ?',
-		[$panel_id]), 'id');
+		[$panel_id]);
 
-	foreach ($ids as $id) {
+	if ($rows === false) {
+		cacti_log("INTROPAGE WARNING: Unable to read the data rows of panel '$panel_id'; the panel was not withdrawn", false, 'INTROPAGE');
+
+		return false;
+	}
+
+	foreach (array_column($rows, 'id') as $id) {
 		db_execute_prepared('DELETE FROM plugin_intropage_panel_dashboard
 			WHERE panel_id = ?',
 			[$id]);
@@ -804,6 +817,8 @@ function intropage_retract_panel_registration(string $panel_id): void {
 	db_execute_prepared('DELETE FROM plugin_intropage_panel_definition
 		WHERE panel_id = ?',
 		[$panel_id]);
+
+	return true;
 }
 
 /**
@@ -979,7 +994,7 @@ function intropage_registration_request_vars(): array {
 				FROM plugin_intropage_panel_registration
 				WHERE enabled = 1
 				AND request_vars IS NOT NULL
-				AND request_vars NOT IN ('', '[]')");
+				AND request_vars NOT IN ('', '[]')") ?: [];
 
 			foreach ($rows as $row) {
 				$vars = json_decode((string) $row['request_vars'], true);
@@ -1153,7 +1168,7 @@ function intropage_registration_grant_admin(string $panel_id): void {
  */
 function intropage_registration_remove_permissions(string $panel_id): void {
 	foreach (['plugin_intropage_user_auth' => 'user_id', 'plugin_intropage_user_group_auth' => 'user_group_id'] as $table => $key) {
-		$rows = db_fetch_assoc("SELECT $key, permissions FROM $table");
+		$rows = db_fetch_assoc("SELECT $key, permissions FROM $table") ?: [];
 
 		foreach ($rows as $row) {
 			$decoded = json_decode((string) $row['permissions'], true);
@@ -1223,7 +1238,7 @@ function intropage_panel_sources(): array {
 		$map = [];
 
 		if (db_table_exists('plugin_intropage_panel_registration')) {
-			foreach (db_fetch_assoc('SELECT panel_id, plugin FROM plugin_intropage_panel_registration') as $row) {
+			foreach (db_fetch_assoc('SELECT panel_id, plugin FROM plugin_intropage_panel_registration') ?: [] as $row) {
 				$map[$row['panel_id']] = $row['plugin'];
 			}
 		}
@@ -1269,17 +1284,25 @@ function intropage_prefix_panel_name(string $panel_id, string $name): string {
  * Returns (and request-caches) the set of panel ids an administrator has
  * disabled in the registration table. Disabled panels are excluded from the
  * live panel library and from dashboards without deleting their stored data.
+ * A failed lookup is not cached, so the next call reads the state again.
  *
- * @return array A list of disabled panel ids.
+ * @return array|null A list of disabled panel ids, or null when the lookup
+ *                    failed and which panels are disabled is unknown.
  */
-function intropage_disabled_panel_ids(): array {
+function intropage_disabled_panel_ids(): ?array {
 	if (!isset($GLOBALS['intropage_disabled_panels'])) {
 		$ids = [];
 
 		if (db_table_exists('plugin_intropage_panel_registration')) {
-			$ids = array_column(db_fetch_assoc('SELECT panel_id
+			$rows = db_fetch_assoc('SELECT panel_id
 				FROM plugin_intropage_panel_registration
-				WHERE enabled = 0'), 'panel_id');
+				WHERE enabled = 0');
+
+			if ($rows === false) {
+				return null;
+			}
+
+			$ids = array_column($rows, 'panel_id');
 		}
 
 		$GLOBALS['intropage_disabled_panels'] = $ids;
@@ -1389,7 +1412,7 @@ function intropage_sync_core_registrations(bool $force = false): int {
 			foreach (db_fetch_assoc_prepared("SELECT panel_id
 				FROM plugin_intropage_panel_registration
 				WHERE plugin = 'intropage' AND include_file = ?",
-				[$relative]) as $row) {
+				[$relative]) ?: [] as $row) {
 				intropage_unregister_panel($row['panel_id']);
 			}
 
@@ -1444,7 +1467,7 @@ function intropage_sync_core_file(string $file): void {
 	$existing = db_fetch_assoc_prepared("SELECT panel_id
 		FROM plugin_intropage_panel_registration
 		WHERE plugin = 'intropage' AND include_file = ?",
-		[$relative]);
+		[$relative]) ?: [];
 
 	foreach ($existing as $row) {
 		if (!in_array($row['panel_id'], $defined, true)) {

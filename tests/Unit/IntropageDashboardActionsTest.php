@@ -134,6 +134,17 @@ describe('the session dashboard', function () {
 			->and($_SESSION['dashboard_id'])->toBe(3);
 	});
 
+	it('uses the user\'s default dashboard while the user has it', function () {
+		$GLOBALS['__test_query']                                       = fn ($kind, $sql, $params) => '3';
+		$GLOBALS['__test_user_setting']['intropage_default_dashboard'] = '4';
+
+		try {
+			expect(intropage_session_dashboard_id(51))->toBe(4);
+		} finally {
+			unset($GLOBALS['__test_user_setting']['intropage_default_dashboard']);
+		}
+	});
+
 	it('creates the default dashboard for a user without one', function () {
 		$GLOBALS['__test_query'] = fn ($kind, $sql, $params) => null;
 

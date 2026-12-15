@@ -125,24 +125,57 @@ test('sentinel status pills stay legible and follow the theme tokens', async ({ 
 	await expect(page.locator('#pill-disabled')).toHaveCSS('color', 'rgb(203, 213, 225)');
 });
 
+// Inside a dialog, jQuery UI's .ui-widget-content .ui-state-default outranks
+// the Deepness and Emerald flat input.ui-state-default rule, so the settings
+// dialog restates it; the dialog's scrolling form must also clear its title.
+for (const theme of ['deepness', 'emerald']) {
+	test(`${theme} settings dialog scrolls its form and keeps the flat text boxes`, async ({ page }) => {
+		await page.setViewportSize({ width: 900, height: 400 });
+		await page.setContent('<!DOCTYPE html><body><input type="text" id="reference" class="ui-state-default ui-corner-all" value="Page">' +
+			'<span id="accent" style="border: 1px solid var(--dp-accent)"></span>' +
+			'<div id="intropage_settings_dialog"><form>' +
+			Array.from({ length: 30 }, (_, i) => `<div class="formRow"><input type="text" id="name_${i + 1}" class="ui-state-default ui-corner-all" value="Dashboard ${i + 1}"></div>`).join('') +
+			'</form></div></body>');
+		for (const file of [resolve(core, `include/themes/${coreTheme(theme)}/jquery-ui.css`), resolve(core, `include/themes/${coreTheme(theme)}/main.css`), resolve(root, 'css/common.css'), resolve(root, `css/${theme}.css`)]) {
+			await installCss(page, file);
+		}
+		await page.addScriptTag({ path: resolve(core, 'include/js/jquery.js') });
+		await page.addScriptTag({ path: resolve(core, 'include/js/jquery-ui.js') });
+		await page.evaluate(() => window.jQuery('#intropage_settings_dialog').dialog({ title: 'Dashboard Settings', width: 400, maxHeight: 300 }));
+
+		const content = page.locator('#intropage_settings_dialog');
+		await expect(content).toHaveCSS('overflow-y', 'auto');
+		await expect(content).toHaveCSS('clear', 'both');
+		expect(await content.evaluate(element => element.scrollHeight > element.clientHeight), 'form scrolls inside the dialog').toBe(true);
+		const [box, title] = await Promise.all([content.boundingBox(), page.locator('.ui-dialog-titlebar').boundingBox()]);
+		expect(box.y, 'form sits below the title').toBeGreaterThanOrEqual(title.y + title.height - 1);
+		expect(box.width, 'form spans the dialog').toBeGreaterThan(300);
+
+		const look = element => {
+			const style = getComputedStyle(element);
+			return [style.backgroundColor, style.backgroundImage, style.borderTopColor, style.color].join(' ');
+		};
+		// the dialog focuses the first text box when it opens, so check the second
+		const input = page.locator('#name_2');
+		expect(await input.evaluate(look)).toBe(await page.locator('#reference').evaluate(look));
+		await input.focus();
+		await expect(input).toHaveCSS('border-top-color', await page.locator('#accent').evaluate(element => getComputedStyle(element).borderTopColor));
+	});
+}
+
 for (const palette of ['dark', 'light']) {
-	test(`midwinter ${palette} dashboard tabs and breadcrumb are legible`, async ({ page }) => {
+	test(`midwinter ${palette} breadcrumb is legible`, async ({ page }) => {
 		await page.setContent('<!DOCTYPE html><div id="breadCrumbBar"><div id="navTitle"><div class="rubric"><a id="crumb" class="hyperLink" href="#">Console</a></div></div></div>' +
-			'<div id="intropage_main"><div class="float_left"><div class="tabs"><nav><ul>' +
-			'<li><a id="tab-selected" class="tab pic selected" href="#">Default</a></li>' +
-			'<li><a id="tab-other" class="tab pic" href="#">Fluffy Cat</a></li>' +
-			'</ul></nav></div></div></div>');
+			'<div id="intropage_main"></div>');
 		await preparePalette(page, palette);
 		await installCss(page, resolve(core, 'include/themes/midwinter/main.css'));
-		// Cacti 1.2.x Midwinter declarations that the pinned core may not ship: a fixed
-		// dark selected tab and the pale link blue in both palettes.
-		await page.addStyleTag({ content: '.tabs nav a.selected { color: var(--text-color-lighter); background-color: #1c1e2d; } ' +
-			'.hyperLink { color: var(--text-color-highlight-a); } html[data-theme-color] { --text-color-highlight-a: hsl(202, 64%, 60%); }' });
+		// Cacti 1.2.x Midwinter's pale link blue in both palettes, which the pinned core may not ship.
+		await page.addStyleTag({ content: '.hyperLink { color: var(--text-color-highlight-a); } html[data-theme-color] { --text-color-highlight-a: hsl(202, 64%, 60%); }' });
 		for (const file of [resolve(root, 'css/common.css'), resolve(root, 'css/midwinter.css')]) {
 			await installCss(page, file);
 		}
 		await expect(page.locator('body')).toHaveCSS('opacity', '1');
-		for (const element of await page.locator('#crumb, #tab-selected, #tab-other').all()) {
+		for (const element of await page.locator('#crumb').all()) {
 			const contrast = await element.evaluate(elementContrast);
 			expect(contrast.ratio, contrast.id).toBeGreaterThanOrEqual(4.5);
 		}

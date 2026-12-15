@@ -170,4 +170,23 @@ describe('intropage_configure_panel', function () {
 			->and(substr_count($html, 'About &lt;i&gt;9&lt;/i&gt;'))->toBe(3)
 			->and($html)->not->toContain('<b>9</b>');
 	});
+
+	it('prints each dashboard name in an escaped, themed text box', function () {
+		$_SESSION['sess_user_id']  = 401;
+		$GLOBALS['__test_realms']  = [];
+		$GLOBALS['__test_query']   = function ($kind, $sql, $params) {
+			if (strpos($sql, 'FROM plugin_intropage_dashboard') !== false) {
+				return [['dashboard_id' => 2, 'name' => 'Ops & <b>NOC</b>']];
+			}
+
+			return $kind === 'assoc' ? [] : '';
+		};
+
+		ob_start();
+		intropage_configure_panel();
+		$html = ob_get_clean();
+
+		expect($html)->toContain('<input type="text" class="ui-state-default ui-corner-all" name="name_2" value="Ops &amp; &lt;b&gt;NOC&lt;/b&gt;">')
+			->and($html)->not->toContain('<b>NOC</b>');
+	});
 });

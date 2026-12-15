@@ -519,16 +519,7 @@ function busiest_hdd($panel, $user_id): void {
 			$q_host_cond
 			AND dtd.data_template_id = " . (int) $ds['id'];
 
-		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
-		$avg  = 0;
-
-		if ($xavg) {
-			foreach ($xavg as $row) {
-				$avg += $row['xvalue'];
-			}
-
-			$avg = $avg / count($xavg);
-		}
+		$avg = busiest_rows_average(db_fetch_assoc('SELECT ' . $columns . ' ' . $query));
 
 		if (cacti_sizeof($result)) {
 			$panel['data'] = '<table class="cactiTable inpa_fixed">' .
@@ -717,7 +708,23 @@ function busiest_traffic_average(int $ds_id, string $q_host_cond): float {
 		return 0;
 	}
 
-	return array_sum(array_map('floatval', $values)) / count($values);
+	return array_sum(array_map('floatval', $values)) / cacti_count($values);
+}
+
+/**
+ * Returns the average 'xvalue' of the rows of a Busiest average query, or 0
+ * when the query failed or returned no rows.
+ *
+ * @param array|false $rows The query result.
+ *
+ * @return float The average.
+ */
+function busiest_rows_average($rows): float {
+	if (!cacti_sizeof($rows)) {
+		return 0;
+	}
+
+	return array_sum(array_map('floatval', array_column($rows, 'xvalue'))) / cacti_count($rows);
 }
 
 /**
@@ -1480,16 +1487,7 @@ function busiest_hdd_detail(): array {
 			$q_host_cond
 			AND dtd.data_template_id = " . (int) $ds['id'];
 
-		$xavg = db_fetch_assoc('SELECT ' . $columns . ' ' . $query);
-		$avg  = 0;
-
-		if ($xavg) {
-			foreach ($xavg as $row) {
-				$avg += $row['xvalue'];
-			}
-
-			$avg = $avg / count($xavg);
-		}
+		$avg = busiest_rows_average(db_fetch_assoc('SELECT ' . $columns . ' ' . $query));
 
 		if (cacti_sizeof($result)) {
 			$panel['detail'] = '<table class="cactiTable">' .

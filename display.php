@@ -87,13 +87,29 @@ function display_information(): bool {
 	if (get_filter_request_var('dashboard_id') > 0) {
 		$_SESSION['dashboard_id'] = get_filter_request_var('dashboard_id');
 	} elseif (empty($_SESSION['dashboard_id'])) {
-		$_SESSION['dashboard_id'] = 1;
-		set_request_var('dashboard_id', 1);
+		// first visit of the session: the dashboard set with the Default button
+		$_SESSION['dashboard_id'] = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	} else {
 		set_request_var('dashboard_id', $_SESSION['dashboard_id']);
 	}
 
 	$dashboard_id = get_request_var('dashboard_id');
+
+	// a dashboard the user does not have (e.g. a bookmark of a removed one)
+	// opens the default dashboard instead
+	$dashboard_owned = db_fetch_cell_prepared('SELECT COUNT(*)
+		FROM plugin_intropage_dashboard
+		WHERE user_id = ?
+		AND dashboard_id = ?',
+		[$_SESSION['sess_user_id'], $dashboard_id]);
+
+	if (!$dashboard_owned) {
+		$dashboard_id = intropage_default_dashboard((int) $_SESSION['sess_user_id']);
+
+		$_SESSION['dashboard_id'] = $dashboard_id;
+		set_request_var('dashboard_id', $dashboard_id);
+	}
 
 	// Retrieve user settings and defaults
 	$display_important_first = read_user_setting('intropage_display_important_first', read_config_option('intropage_display_important_first'));
@@ -151,7 +167,7 @@ function display_information(): bool {
 			$_SESSION['sess_user_id'],
 			$dashboard_id
 		]
-	);
+	) ?: [];
 
 	// remove prohibited panels (for common panels (user_id=0))
 	foreach ($panels as $key => $value) {
@@ -222,18 +238,24 @@ function display_information(): bool {
 	// switch dahsboards and form
 	print '<div id="intropage_main">';
 	print '<div class="float_left">';
-	print "<div class='tabs'><nav><ul>";
+	print "<select id='intropage_dashboard' title='" . __esc('Dashboard', 'intropage') . "'>";
 
-	if (cacti_sizeof($dashboards)) {
-		foreach ($dashboards as $dbid => $db_name) {
-			print "<li><a class='tab pic" . ($dbid == $dashboard_id ? " selected'" : "'") .
-				" href='" . html_escape("$redirectPage?dashboard_id=$dbid&header=false") . "'>" . html_escape($db_name) . '</a></li>';
-		}
+	foreach ($dashboards as $dbid => $db_name) {
+		print "<option value='" . (int) $dbid . "'" . ($dbid == $dashboard_id ? " selected='selected'" : '') . '>' . html_escape($db_name) . '</option>';
 	}
 
-	print '</ul></nav></div>';
+	print '</select>';
+	print '&nbsp; &nbsp;';
+
+	// filters declared by the registered panels on this dashboard (e.g. Site),
+	// in a container that stays in place so adding or removing a panel can
+	// refresh it on its own
+	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
+
+	print "<input type='button' class='ui-button ui-corner-all ui-widget' id='intropage_set_default' value='" . __esc('Default', 'intropage') . "' title='" . __esc('Show this dashboard first when you log in. Until you log out, the Main Console returns to the dashboard you last used.', 'intropage') . "'>";
+
 	print '</div>';
-	print '<div class="float_right">';
+	print '<div class="float_right" id="intropage_toolbar">';
 
 	// settings
 	print "<form method='post'>";
@@ -244,16 +266,11 @@ function display_information(): bool {
 	print "<a href='#' class='pic' id='switch_copytext' title='" . __esc('Disable panel move/enable copy text from panel', 'intropage') . "'><i class='intro_glyph fa fa-clone'></i></a>";
 	print '&nbsp; &nbsp; ';
 
-	print '<a class="pic" href="' . html_escape("$redirectPage?action=configure") . '"><i class="intro_glyph fa fa-cog"></i></a>';
+	print "<a href='#' class='pic' id='intropage_settings' title='" . __esc('Rename dashboards and set panel update frequencies', 'intropage') . "'><i class='intro_glyph fa fa-cog'></i></a>";
 	print '&nbsp; &nbsp; ';
 
 	// opens the panel palette, the side drawer for adding panels
 	print intropage_panel_palette_button();
-
-	// filters declared by the registered panels on this dashboard (e.g. Site),
-	// in a container that stays in place so adding or removing a panel can
-	// refresh it on its own
-	print intropage_filter_bar((int) $_SESSION['sess_user_id'], (int) $dashboard_id);
 
 	intropage_addpanel_select($dashboard_id);
 
@@ -535,8 +552,12 @@ function display_information(): bool {
 	}
 	// end of extra maint plugin panel
 
+	// Which panels an administrator disabled is unknown when it cannot be
+	// read; render none rather than ones that may be disabled.
+	$disabled_panels = intropage_disabled_panel_ids();
+
 	// extra admin panel
-	if (strlen(read_config_option('intropage_admin_alert')) > 3) {
+	if ($disabled_panels !== null && strlen(read_config_option('intropage_admin_alert')) > 3) {
 		$id = db_fetch_cell("SELECT id
 			FROM plugin_intropage_panel_data
 			WHERE panel_id='admin_alert'");
@@ -547,9 +568,7 @@ function display_information(): bool {
 	}
 	// end of admin panel
 
-	$disabled_panels = intropage_disabled_panel_ids();
-
-	foreach ($panels as $xkey => $xvalue) {
+	foreach ($disabled_panels === null ? [] : $panels as $xkey => $xvalue) {
 		// Skip panels an administrator has disabled on the Panel Library
 		// management page; their data is retained but they are not rendered.
 		if (in_array($xvalue['panel_id'], $disabled_panels, true)) {
@@ -582,7 +601,12 @@ function display_information(): bool {
 	var intropage_text_square_enable = '<?php print __esc('Show red/yellow/green square notifications', 'intropage'); ?>';
 
 	var intropage_text_data_error = <?php print json_encode(__('Error reading new data', 'intropage')); ?>;
+	var intropage_text_saved = <?php print json_encode(__('Saved', 'intropage')); ?>;
+	var intropage_text_not_saved = <?php print json_encode(__('Not saved', 'intropage')); ?>;
 	var intropage_text_close = <?php print json_encode(__('Close', 'intropage')); ?>;
+	var intropage_text_save = <?php print json_encode(__('Save', 'intropage')); ?>;
+	var intropage_text_cancel = <?php print json_encode(__('Cancel', 'intropage')); ?>;
+	var intropage_text_settings = <?php print json_encode(__('Dashboard Settings', 'intropage')); ?>;
 	var intropage_text_resize = <?php print json_encode(__('Drag to resize', 'intropage')); ?>;
 
 	var panels = {};

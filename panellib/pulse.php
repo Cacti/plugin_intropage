@@ -127,7 +127,7 @@ function pulse_data_source_allowed(int $local_data_id, int $user_id): bool {
 		ON gti.task_item_id = dtr.id
 		WHERE dtr.local_data_id = ?
 		AND gti.local_graph_id > 0',
-		[$local_data_id]);
+		[$local_data_id]) ?: [];
 
 	foreach ($graphs as $graph) {
 		if (is_graph_allowed((int) $graph['local_graph_id'], $user_id)) {
@@ -168,7 +168,7 @@ function pulse_ticker_rows(string $where, array $params, string $cond, int $limi
 		$cond
 		$where
 		LIMIT " . $offset . ', ' . $limit,
-		$params);
+		$params) ?: [];
 }
 
 /**
@@ -239,7 +239,7 @@ function pulse_ticker_items(int $user_id): array {
 				$id  = (int) $row['local_data_id'];
 				$key = $id . ':' . $row['rrd_name'];
 
-				if ($taken >= $quota || count($items) >= INTROPAGE_PULSE_TICKER_MAX) {
+				if ($taken >= $quota || cacti_count($items) >= INTROPAGE_PULSE_TICKER_MAX) {
 					break 2;
 				}
 
@@ -257,8 +257,8 @@ function pulse_ticker_items(int $user_id): array {
 					$taken++;
 				}
 			}
-		} while (count($rows) == INTROPAGE_PULSE_TICKER_MAX && $offset < INTROPAGE_PULSE_TICKER_SCAN
-			&& $taken < $quota && count($items) < INTROPAGE_PULSE_TICKER_MAX);
+		} while (cacti_count($rows) == INTROPAGE_PULSE_TICKER_MAX && $offset < INTROPAGE_PULSE_TICKER_SCAN
+			&& $taken < $quota && cacti_count($items) < INTROPAGE_PULSE_TICKER_MAX);
 	}
 
 	return $items;

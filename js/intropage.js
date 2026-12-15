@@ -510,18 +510,66 @@ function timeSpan() {
 	}
 }
 
+// Run a toolbar button's action (savefilters, setdefault) for this dashboard;
+// the button briefly confirms the result. Save waits for a filter change still
+// being sent, so it stores the latest selection.
+function intropage_button_action(button, action) {
+	var label = button.data('label') || button.val();
+
+	function restore() {
+		button.val(label);
+	}
+
+	button.data('label', label).val(label).prop('disabled', true);
+
+	$.when(action === 'savefilters' ? intropage_filter_saving : null).always(function() {
+		$.post(urlPath + 'plugins/intropage/intropage.php', {
+			header: 'false',
+			intropage_action: action,
+			dashboard_id: dashboard_id,
+			__csrf_magic: csrfMagicToken
+		}).done(function(data) {
+			var reply;
+
+			try {
+				reply = intropage_parse_reply(data);
+			} catch (error) {
+				reply = null;
+			}
+
+			button.val(reply ? intropage_text_saved : intropage_text_not_saved);
+		}).fail(function() {
+			button.val(intropage_text_not_saved);
+		}).always(function() {
+			// re-enable at once and also restore the label when the pointer
+			// leaves, since a dashboard refresh clears pending timeouts
+			button.prop('disabled', false).one('mouseleave', restore);
+			setTimeout(restore, 2000);
+		});
+	});
+}
+
+function load_dashboard(id) {
+	var url = redirectPage + '?dashboard_id=' + id;
+
+	if (typeof loadUrl === 'function') {
+		loadUrl({ url: url });
+	} else {
+		url += '&header=false';
+		loadPageNoHeader(url);
+	}
+}
+
 function reload_page() {
+	// a full reload would discard unsaved edits in the settings dialog
+	if (fullPage && $('#intropage_settings_dialog').length) {
+		return;
+	}
+
 	clearAllTimeouts();
 
 	if (fullPage) {
-		var url = redirectPage+'?dashboard_id='+dashboard_id;
-
-		if (typeof loadUrl === 'function') {
-			loadUrl({ url: url });
-		} else {
-			url += '&header=false';
-			loadPageNoHeader(url);
-		}
+		load_dashboard(dashboard_id);
 	} else {
 		reload_all();
 	}
@@ -566,6 +614,25 @@ function intropage_reposition_dropdown() {
 }
 
 function initPage() {
+	$('#intropage_dashboard').off().on('change', function() {
+		clearAllTimeouts();
+		load_dashboard($(this).val());
+	});
+
+	$('#intropage_set_default').off().on('click', function() {
+		intropage_button_action($(this), 'setdefault');
+	});
+
+	$('#intropage_settings').off().on('click', function(event) {
+		event.preventDefault();
+		intropage_open_settings();
+	});
+
+	// the Save button is part of the filter bar, which is redrawn in place
+	$(document).off('click.intropageSave').on('click.intropageSave', '#intropage_save_filters', function() {
+		intropage_button_action($(this), 'savefilters');
+	});
+
 	$('#intropage_addpanel').off().on('change', function() {
 		addPanel();
 	});
@@ -893,6 +960,10 @@ function intropage_init_filters() {
 		}
 	});
 }
+
+// the filter change being sent, which Save waits for
+var intropage_filter_saving = null;
+
 // Save a dashboard filter value, then reload the panels on this dashboard that
 // declare the filter so they render for the new selection. A filter whose
 // options follow this one (the Device list follows the Site) is refreshed
@@ -901,7 +972,7 @@ function intropage_init_filters() {
 function intropage_save_filter(name, value) {
 	var url = urlPath + 'plugins/intropage/intropage.php';
 
-	$.post(url, {
+	intropage_filter_saving = $.post(url, {
 		header: 'false',
 		intropage_action: 'filter',
 		dashboard_id: dashboard_id,
@@ -1106,6 +1177,120 @@ function intropage_open_details(panel_id) {
 		});
 	})
 	.fail(function(data) {
+		getPresentHTTPErrorOrRedirect(data, url);
+	});
+}
+
+// Open the dashboard settings (dashboard names and panel update frequencies)
+// in a non-modal dialog. Saving posts the form and reloads the dashboard so
+// the new names show in the Dashboard dropdown. The cog stays usable while the
+// dialog is open, so it brings back the open dialog, keeping its edits and any
+// pending save, instead of loading a second one.
+var intropage_settings_loading = false;
+
+function intropage_open_settings() {
+	var url   = urlPath + 'plugins/intropage/intropage.php';
+	var $open = $('#intropage_settings_dialog');
+
+	if ($open.length && $open.dialog('instance')) {
+		$open.dialog('moveToTop');
+
+		return;
+	}
+
+	if (intropage_settings_loading) {
+		return;
+	}
+
+	intropage_settings_loading = true;
+
+	$.get(url, { action: 'configure', header: 'false' })
+	.done(function(data) {
+		intropage_settings_loading = false;
+
+		checkForRedirects(data, url);
+
+		// a dialog opened meanwhile keeps its edits; drop this late reply
+		if ($('#intropage_settings_dialog').dialog('instance')) {
+			return;
+		}
+
+		$('#intropage_settings_dialog').remove();
+
+		var $dialog = $('<div id="intropage_settings_dialog"></div>').html(data).appendTo('body');
+		var $form   = $dialog.find('form');
+		var saving  = false;
+
+		function save() {
+			if (saving) {
+				return;
+			}
+
+			saving = true;
+
+			var $buttons = $dialog.parent().find('.ui-dialog-buttonpane button').button('disable');
+			var fields   = $form.serializeArray().filter(function(field) {
+				return field.name !== '__csrf_magic' && field.name !== 'header';
+			});
+
+			fields.push({ name: 'header', value: 'false' });
+			fields.push({ name: '__csrf_magic', value: csrfMagicToken });
+
+			$.post(url, $.param(fields))
+			.done(function() {
+				saving = false;
+
+				$dialog.dialog('destroy').remove();
+				load_dashboard(dashboard_id);
+			})
+			.fail(function(reply) {
+				saving = false;
+
+				$buttons.button('enable');
+
+				getPresentHTTPErrorOrRedirect(reply, url);
+			});
+		}
+
+		$form.on('submit', function(event) {
+			event.preventDefault();
+			save();
+		});
+
+		$dialog.dialog({
+			modal: false,
+			autoOpen: true,
+			title: intropage_text_settings,
+			width: Math.min(800, $(window).width() - 50),
+			maxHeight: Math.min(750, $(window).height() - 40),
+			resizable: true,
+			buttons: [{
+				text: intropage_text_cancel,
+				click: function() {
+					$(this).dialog('close');
+				}
+			}, {
+				text: intropage_text_save,
+				click: save
+			}],
+			// keep the dialog open until a pending save finishes
+			beforeClose: function() {
+				return !saving;
+			},
+			close: function() {
+				$(this).dialog('destroy').remove();
+			}
+		});
+
+		// skin the form's controls now that they sit in the dialog, so select
+		// menus open inside it
+		applySkin();
+
+		$dialog.dialog('option', 'position', { my: 'center', at: 'center', of: window });
+	})
+	.fail(function(data) {
+		intropage_settings_loading = false;
+
 		getPresentHTTPErrorOrRedirect(data, url);
 	});
 }

@@ -8,8 +8,8 @@ msgstr ""
 "Project-Id-Version: Cacti\n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
 "POT-Creation-Date: 2024-04-20 13:36-0400\n"
-"PO-Revision-Date: 2026-11-26 01:18+0000\n"
-"Last-Translator: Thomas Vincent <balder.infuser.6n@icloud.com>\n"
+"PO-Revision-Date: 2026-12-14 23:18+0000\n"
+"Last-Translator: Ekaterine papava <papava.e@gtu.ge>\n"
 "Language-Team: Georgian <https://translate.cacti.net/projects/cacti/"
 "intropage/ka/>\n"
 "Language: ka-GE\n"
@@ -495,7 +495,7 @@ msgstr "არასდროს"
 
 #: include/variables.php:63
 msgid "Every Minute"
-msgstr "ყოველ წუთს"
+msgstr "ყოველ წუთში"
 
 #: include/variables.php:64 include/variables.php:161 include/variables.php:179
 #, php-format
@@ -2297,7 +2297,7 @@ msgstr "ჰოსტის სახელი"
 
 #: panellib/top5.php:226
 msgid "Availability/Reachability"
-msgstr "ხელმისაწვდომობა"
+msgstr "ხელმისაწვდომობა/წვდომდობა"
 
 #: panellib/top5.php:306 panellib/top5.php:637
 msgid "Polling Time"
@@ -2317,7 +2317,7 @@ msgstr ""
 
 #: panellib/top5.php:557
 msgid "Availability"
-msgstr "წვდომადობა"
+msgstr "ხელმისაწვდომობა"
 
 #: panellib/top5.php:600
 msgid "Top 20 Hosts Worst Polling Time"

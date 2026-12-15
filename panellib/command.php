@@ -159,7 +159,7 @@ function command_preset_panels(): array {
 function command_alarm_levels(string $option, string $default): array {
 	$parts = explode('/', (string) read_config_option($option));
 
-	if (count($parts) != 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
+	if (cacti_count($parts) != 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
 		$parts = explode('/', $default);
 	}
 
@@ -299,17 +299,17 @@ function command_trend(string $name, int $user_id, int $timespan, int $points = 
 		AND user_id = ?
 		AND cur_timestamp > DATE_SUB(NOW(), INTERVAL ? SECOND)
 		ORDER BY cur_timestamp ASC',
-		[$name, $user_id, $timespan]);
+		[$name, $user_id, $timespan]) ?: [];
 
 	$values = [];
 
-	foreach ((array) $rows as $row) {
+	foreach ($rows as $row) {
 		if (is_numeric($row['value'])) {
 			$values[] = (float) $row['value'];
 		}
 	}
 
-	$count = count($values);
+	$count = cacti_count($values);
 
 	if ($count <= $points) {
 		return $values;
@@ -319,7 +319,7 @@ function command_trend(string $name, int $user_id, int $timespan, int $points = 
 
 	for ($bucket = 0; $bucket < $points; $bucket++) {
 		$slice      = array_slice($values, (int) floor($bucket * $count / $points), max(1, (int) (floor(($bucket + 1) * $count / $points) - floor($bucket * $count / $points))));
-		$averaged[] = array_sum($slice) / count($slice);
+		$averaged[] = array_sum($slice) / cacti_count($slice);
 	}
 
 	return $averaged;
@@ -349,7 +349,7 @@ function command_sparkline(array $values, string $label, string $severity): stri
  * @return string
  */
 function command_sparkline_markup(array $values, string $label, string $severity): string {
-	$count = count($values);
+	$count = cacti_count($values);
 
 	if ($count < 2) {
 		return '<div class="ccSpark ccSpark--empty" role="img" aria-label="' . html_escape($label) . '"></div>';
@@ -417,7 +417,7 @@ function command_kpi(string $value, string $caption, string $note = '', string $
  * @return string
  */
 function command_change(array $values, int $decimals, string $unit): string {
-	if (count($values) < 2) {
+	if (cacti_count($values) < 2) {
 		return '';
 	}
 
@@ -460,7 +460,7 @@ function command_availability($panel, $user_id, $timespan = 0): void {
 	$window = command_timespan($user_id, (int) $timespan);
 	$trend  = command_trend('cmd_avail', $user_id, $window);
 	$change = command_change($trend, 2, '%');
-	$rising = count($trend) >= 2 && end($trend) >= reset($trend);
+	$rising = cacti_count($trend) >= 2 && end($trend) >= reset($trend);
 
 	$panel['data'] = command_kpi(
 		number_format_i18n($availability, 2) . '%',
@@ -669,11 +669,11 @@ function command_incidents_detail(): array {
 				AND status IN (1, 2)
 				$cond
 				ORDER BY status ASC, description ASC
-				LIMIT 50");
+				LIMIT 50") ?: [];
 
 			$console = get_console_access($user_id);
 
-			foreach ((array) $hosts as $host) {
+			foreach ($hosts as $host) {
 				$rows[] = [
 					'name'     => $host['description'],
 					'state'    => $host['status'] == 1 ? __('Down', 'intropage') : __('Recovering', 'intropage'),
@@ -890,7 +890,7 @@ function command_valid_arcs($arcs): array {
 		foreach (['from', 'to'] as $end) {
 			$point = $arc[$end] ?? null;
 
-			if (!is_array($point) || count($point) != 2 || !is_numeric($point[0] ?? null) || !is_numeric($point[1] ?? null)
+			if (!is_array($point) || cacti_count($point) != 2 || !is_numeric($point[0] ?? null) || !is_numeric($point[1] ?? null)
 				|| abs((float) $point[0]) > 90 || abs((float) $point[1]) > 180) {
 				continue 2;
 			}
@@ -907,7 +907,7 @@ function command_valid_arcs($arcs): array {
 			'label'    => is_scalar($arc['label'] ?? null) ? (string) $arc['label'] : ''
 		];
 
-		if (count($valid) >= 200) {
+		if (cacti_count($valid) >= 200) {
 			break;
 		}
 	}
@@ -950,7 +950,7 @@ function command_site_map($panel, $user_id): void {
 			AND h.deleted = ''
 			$cond
 			GROUP BY s.id, s.name, s.latitude, s.longitude
-			ORDER BY s.name");
+			ORDER BY s.name") ?: [];
 	}
 
 	$pins    = [];
@@ -960,7 +960,7 @@ function command_site_map($panel, $user_id): void {
 	$console = get_console_access($user_id);
 	$placed  = [];
 
-	foreach ((array) $sites as $site) {
+	foreach ($sites as $site) {
 		if ((float) $site['latitude'] == 0 && (float) $site['longitude'] == 0) {
 			$missing++;
 
@@ -1036,7 +1036,7 @@ function command_site_map($panel, $user_id): void {
 		$panel['alarm'] = 'green';
 	}
 
-	$label = __('Map of %s sites', number_format_i18n(count($pins), 0), 'intropage');
+	$label = __('Map of %s sites', number_format_i18n(cacti_count($pins), 0), 'intropage');
 
 	if ($view === null) {
 		$box  = '-180 -84 360 144';
@@ -1180,9 +1180,9 @@ function command_collectors($panel, $user_id): void {
 		FROM poller
 		WHERE disabled = ''
 		ORDER BY id",
-		[$interval * 3]);
+		[$interval * 3]) ?: [];
 
-	$offline = array_values(array_filter((array) $pollers, static fn ($poller) => (bool) $poller['offline']));
+	$offline = array_values(array_filter($pollers, static fn ($poller) => (bool) $poller['offline']));
 	$total   = cacti_sizeof($pollers);
 
 	if ($total == 0) {
@@ -1193,7 +1193,7 @@ function command_collectors($panel, $user_id): void {
 		$panel['data']  = '<div class="cmdBadge cmdBadge--up">' . __('All collectors online (%s)', number_format_i18n($total, 0), 'intropage') . '</div>';
 	} else {
 		$panel['alarm'] = 'red';
-		$panel['data']  = '<div class="cmdBadge cmdBadge--down">' . __('Collectors offline: %s of %s', number_format_i18n(count($offline), 0), number_format_i18n($total, 0), 'intropage') . '</div><ul class="cmdList">';
+		$panel['data']  = '<div class="cmdBadge cmdBadge--down">' . __('Collectors offline: %s of %s', number_format_i18n(cacti_count($offline), 0), number_format_i18n($total, 0), 'intropage') . '</div><ul class="cmdList">';
 
 		foreach (array_slice($offline, 0, 5) as $poller) {
 			// a collector that never reported keeps the zero date

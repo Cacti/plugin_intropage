@@ -336,6 +336,11 @@
 	text-align: right;
 }
 
+/* the dashboard selector and filters sit at the left, so the toolbar takes only the room it needs */
+#intropage_main #intropage_toolbar {
+	width: auto;
+}
+
 .quarter-panel {
 	min-width: 340px;
 	width: calc(25% - 1em);
@@ -787,4 +792,11 @@
 .intropage_resizing {
 	opacity: 0.85;
 	user-select: none;
+}
+
+/* the theme leaves dialog content unclipped; scroll the long settings form,
+ * clearing the floated title so the scrolling box sits below it */
+#intropage_settings_dialog {
+	clear: both;
+	overflow: auto;
 }
