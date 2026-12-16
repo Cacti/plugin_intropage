@@ -2,7 +2,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { resolve } = require('node:path');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
@@ -66,12 +66,15 @@ test('a chart that renders after reload_panel still gets resized to its containe
 
 async function loadDashboard(page, markup) {
 	await page.setContent('<!DOCTYPE html><div id="main" style="width:1200px">' + markup + '</div>');
-	await page.addStyleTag({ path: resolve(root, 'css/common.css') });
+	const css = 'http://chart-resize.test/plugin/css/common.css';
+	await page.route(css, route => route.fulfill({ path: resolve(root, 'css/common.css') }));
+	await page.addStyleTag({ url: css });
 	await page.addScriptTag({ path: resolve(core, 'include/js/jquery.js') });
 	await page.addScriptTag({ content: intropageSource });
 }
 
-test('graph images fit a dashboard card as its grid column shrinks', async ({ page }) => {
+test('graph images fit a dashboard card as its grid column shrinks', async ({ page }, info) => {
+	await page.coverage.startCSSCoverage();
 	await loadDashboard(page, '<ul id="panel_container"><li class="panel_1_1 grid_item" style="width:220px">' +
 		'<table class="cactiTable"><tr><td class="center"><img class="intrograph" width="460" height="200" ' +
 		'src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22460%22 height=%22200%22/%3E">' +
@@ -88,6 +91,8 @@ test('graph images fit a dashboard card as its grid column shrinks', async ({ pa
 		expect(size.width).toBeLessThanOrEqual(width);
 		expect(size.height).toBeCloseTo(size.width * 200 / 460, 0);
 	}
+
+	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify({ js: [], css: await page.coverage.stopCSSCoverage() }));
 });
 
 test('a small graph switches to the matching panel class', async ({ page }) => {
