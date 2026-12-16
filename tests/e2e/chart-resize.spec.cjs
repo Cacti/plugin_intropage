@@ -2,7 +2,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { resolve } = require('node:path');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 
 const root = resolve(__dirname, '../..');
 const core = process.env.CACTI_ROOT || resolve(root, '../..');
@@ -62,4 +62,83 @@ test('a chart that renders after reload_panel still gets resized to its containe
 		() => page.locator('#line_t svg').getAttribute('width'),
 		{ timeout: 2000 }
 	).toBe('566');
+});
+
+async function loadDashboard(page, markup) {
+	await page.setContent('<!DOCTYPE html><div id="main" style="width:1200px">' + markup + '</div>');
+	const css = 'http://chart-resize.test/plugin/css/common.css';
+	await page.route(css, route => route.fulfill({ path: resolve(root, 'css/common.css') }));
+	await page.addStyleTag({ url: css });
+	await page.addScriptTag({ path: resolve(core, 'include/js/jquery.js') });
+	await page.addScriptTag({ content: intropageSource });
+}
+
+test('graph images fit a dashboard card as its grid column shrinks', async ({ page }, info) => {
+	await page.coverage.startCSSCoverage();
+	await loadDashboard(page, '<ul id="panel_container"><li class="panel_1_1 grid_item" style="width:220px">' +
+		'<table class="cactiTable"><tr><td class="center"><img class="intrograph" width="460" height="200" ' +
+		'src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22460%22 height=%22200%22/%3E">' +
+		'</td></tr></table></li></ul>');
+
+	for (const width of [220, 150]) {
+		const size = await page.evaluate(width => {
+			$('.grid_item').width(width);
+			resizeGraphsPanel();
+			return { width: $('.intrograph').width(), height: $('.intrograph').height() };
+		}, width);
+
+		expect(size.width).toBeGreaterThan(width / 2);
+		expect(size.width).toBeLessThanOrEqual(width);
+		expect(size.height).toBeCloseTo(size.width * 200 / 460, 0);
+	}
+
+	writeFileSync(info.outputPath('changed-coverage.json'), JSON.stringify({ js: [], css: await page.coverage.stopCSSCoverage() }));
+});
+
+test('a small graph switches to the matching panel class', async ({ page }) => {
+	await loadDashboard(page, '<div class="grid_item half-panel" style="width:560px"><img class="intrograph" width="160"></div>');
+	await page.evaluate(() => resizeGraphsPanel());
+	await expect(page.locator('.grid_item')).toHaveClass('grid_item quarter-panel');
+});
+
+test('a failed refresh reports the URL used for the poller request', async ({ page }) => {
+	await loadDashboard(page, '');
+	const result = await page.evaluate(() => {
+		window.urlPath = '/cacti/';
+		const result = {};
+		$.get = url => {
+			result.sent = url;
+			return $.Deferred().reject({ status: 503 }).promise();
+		};
+		window.getPresentHTTPErrorOrRedirect = (response, url) => {
+			result.reported = url;
+			result.status = response.status;
+		};
+		testPoller();
+		return result;
+	});
+	expect(result.sent).toContain('action=autoreload');
+	expect(result.reported).toBe(result.sent);
+	expect(result.status).toBe(503);
+});
+
+test('a busiest graph click uses its own event and opens the selected graph', async ({ page }) => {
+	await loadDashboard(page, '<a class="bus_graph" bus_id="57"></a><div id="overlay"><div id="overlay_detail"></div></div>');
+	const prevented = await page.evaluate(() => {
+		for (const fn of ['setPageRefresh', 'intropage_init_filters', 'intropage_init_palette', 'reload_all', 'setupHidden', 'applySkin']) {
+			window[fn] = () => {};
+		}
+		for (const size of ['quarter', 'third', 'half']) {
+			window['intropage_panel_' + size + '_width'] = 'auto';
+		}
+		window.urlPath = '/cacti/';
+		window.intropage_text_close = 'Close';
+		$.fn.dialog = function() { return this; };
+		initPage();
+		const click = $.Event('click');
+		$('.bus_graph').trigger(click);
+		return click.isDefaultPrevented();
+	});
+	expect(prevented).toBe(true);
+	await expect(page.locator('#overlay_detail img')).toHaveAttribute('src', /local_graph_id=57$/);
 });

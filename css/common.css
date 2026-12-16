@@ -139,6 +139,16 @@
 	overflow-x: hidden;
 }
 
+#panel_container .grid_item table.cactiTable:has(img.intrograph) {
+	table-layout: fixed;
+	width: 100%;
+}
+
+#panel_container .grid_item img.intrograph {
+	max-width: 100%;
+	height: auto;
+}
+
 .panel_data {
 	min-height: 180px;
 }

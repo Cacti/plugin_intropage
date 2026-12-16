@@ -92,15 +92,15 @@ function resizeGraphsPanel() {
 			}
 		} else if (panel.hasClass('half-panel')) {
 			if (graphWidth < third) {
-				panel.removeClass('half-width').addClass('third-width');
+				panel.removeClass('half-panel').addClass('third-panel');
 			}
 
 			if (graphWidth < quarter) {
-				panel.removeClass('third-width').addClass('quarter-width');
+				panel.removeClass('third-panel').addClass('quarter-panel');
 			}
 		} else if (panel.hasClass('third-panel')) {
 			if (graphWidth < quarter) {
-				panel.removeClass('third-width').addClass('quarter-width');
+				panel.removeClass('third-panel').addClass('quarter-panel');
 			}
 		}
 	});
@@ -790,7 +790,7 @@ function initPage() {
 	// Reload, height (grow/shrink) and remove are driven by the shared card
 	// chrome's per-card tools (see the CactiCards.init adapter above).
 
-	$('body').on('click','.bus_graph', function() {
+	$('body').on('click','.bus_graph', function(event) {
 		event.preventDefault();
 
 		var id   = $(this).attr('bus_id');
@@ -1049,7 +1049,7 @@ function testPoller() {
 		}
 	})
 	.fail(function(data) {
-		getPresentHTTPErrorOrRedirect(data, href);
+		getPresentHTTPErrorOrRedirect(data, url);
 	});
 }
 
