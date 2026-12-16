@@ -237,9 +237,9 @@ function intropage_user_admin_run_action($current_tab) {
 
 	if (!$exists) {
 		db_execute_prepared('INSERT INTO plugin_intropage_user_auth
-			(user_id)
-			VALUES (?)',
-			[get_request_var('id')]);
+			(user_id, permissions)
+			VALUES (?, ?)',
+			[get_request_var('id'), '']);
 	}
 
 	$user = db_fetch_row_prepared('SELECT *
@@ -390,9 +390,9 @@ function intropage_user_group_admin_run_action($current_tab) {
 
 	if (!$exists) {
 		db_execute_prepared('INSERT INTO plugin_intropage_user_group_auth
-			(user_group_id)
-			VALUES (?)',
-			[get_request_var('id')]);
+			(user_group_id, permissions)
+			VALUES (?, ?)',
+			[get_request_var('id'), '']);
 	}
 
 	$group = db_fetch_row_prepared('SELECT *
@@ -594,7 +594,8 @@ function intropage_save_user_permissions(int $user_id): void {
 			$save['id']               = 0;
 			$save['panel_id']         = $panel_id;
 			$save['user_id']          = (isset($panel['level']) && $panel['level'] == 0) ? 0 : $user_id;
-			$save['last_update']      = '0000-00-00';
+			$save['last_update']      = date('Y-m-d H:i:s', time() - (int) ($panel['refresh'] ?? 300) - 1);
+			$save['height']           = $panel['height'] ?? 'normal';
 			$save['data']             = '';
 			$save['priority']         = ($panel['priority'] ?? 99);
 			$save['alarm']            = ($panel['alarm'] ?? 'green');
@@ -697,9 +698,9 @@ function intropage_new_user_permission(int $user_id): void {
 
 	if (!$exists) {
 		db_execute_prepared('INSERT INTO plugin_intropage_user_auth
-			(user_id)
-			VALUES (?)',
-			[$user_id]);
+			(user_id, permissions)
+			VALUES (?, ?)',
+			[$user_id, '']);
 	}
 
 	$user = db_fetch_row_prepared('SELECT *

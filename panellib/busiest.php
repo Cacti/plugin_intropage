@@ -1020,7 +1020,12 @@ function busiest_interface_percentages(array $rows): array {
 		}
 
 		if (!isset($speeds[$row['local_data_id']])) {
-			$speeds[$row['local_data_id']] = api_data_source_get_interface_speed($row) / 8;
+			$speed = api_data_source_get_interface_speed($row);
+			$speeds[$row['local_data_id']] = is_numeric($speed) ? $speed / 8 : 0;
+		}
+
+		if ($speeds[$row['local_data_id']] <= 0) {
+			continue;
 		}
 
 		$perc[$key] = round(100 * $row['value'] / $speeds[$row['local_data_id']], 2);

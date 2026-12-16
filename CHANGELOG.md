@@ -3,6 +3,7 @@
 --- develop ---
 
 * issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* issue#556: Keep new dashboard panel heights and refresh on the first poll, even with incomplete metric settings
 * feature: Switch dashboards with a dropdown instead of tabs, with the dashboard filters beside it
 * feature: Site and Device filter changes last for the session; a Save button keeps them for the dashboard, and a Default button sets the dashboard shown first after login
 * issue: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed

@@ -723,7 +723,11 @@ function extrem($panel, $user_id): void {
 
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
-	$poller_interval = read_config_option('poller_interval');
+	$poller_interval = (int) read_config_option('poller_interval');
+
+	if ($poller_interval <= 0) {
+		$poller_interval = 300;
+	}
 
 	$panel['alarm'] = 'grey';
 
@@ -926,7 +930,11 @@ function extrem($panel, $user_id): void {
 function extrem_detail(): array {
 	global $config, $console_access;
 
-	$poller_interval = read_config_option('poller_interval');
+	$poller_interval = (int) read_config_option('poller_interval');
+
+	if ($poller_interval <= 0) {
+		$poller_interval = 300;
+	}
 
 	$panel = [
 		'name'   => __('48 Hour Extreme Polling', 'intropage'),

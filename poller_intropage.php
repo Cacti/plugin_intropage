@@ -213,9 +213,9 @@ function intropage_gather_stats(): array {
 		FROM plugin_intropage_panel_definition AS pd
 		LEFT JOIN plugin_intropage_panel_data AS ud
 		ON pd.panel_id = ud.panel_id
-		WHERE UNIX_TIMESTAMP(last_trend_update) < UNIX_TIMESTAMP() - trend_interval
-		AND pd.trends_func != ""
-		OR (last_update IS NULL AND level = 0)');
+		WHERE pd.trends_func != ""
+		AND (UNIX_TIMESTAMP(last_trend_update) < UNIX_TIMESTAMP() - trend_interval
+			OR (last_update IS NULL AND level = 0))');
 
 	if (cacti_sizeof($tpanels)) {
 		$done_trends = [];
@@ -324,12 +324,7 @@ function intropage_gather_stats(): array {
 			'cmd_avail', 'cmd_latency'
 		)");
 
-	// automatic autorefresh
-	intropage_debug('Checking Triggered Thresholds');
-
-	db_execute("UPDATE plugin_intropage_trends
-		SET cur_timestamp = now()
-		WHERE name = 'ar_poller_finish'");
+	intropage_poller_finished();
 
 	return ['checks' => $checks, 'panels' => $pdata, 'trends' => $trends];
 }

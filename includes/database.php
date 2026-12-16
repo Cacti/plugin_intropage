@@ -306,21 +306,21 @@ function intropage_initialize_database(): void {
 	foreach ($panels as $panel_id => $panel) {
 		if ($panel['level'] == 0) {
 			db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-				(panel_id, user_id, priority, alarm, refresh_interval, trend_interval)
-				VALUES(?, "0", ?, ?, ?, ?)',
-				[$panel_id, $panel['priority'], $panel['alarm'], $panel['refresh'], $panel['trefresh']]);
+				(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height)
+				VALUES(?, "0", ?, ?, ?, ?, ?)',
+				[$panel_id, $panel['priority'], $panel['alarm'], $panel['refresh'], $panel['trefresh'], $panel['height'] ?? 'normal']);
 		} else {
 			db_execute_prepared('INSERT INTO plugin_intropage_panel_data
-				(panel_id, user_id, priority, alarm, refresh_interval, trend_interval)
-				VALUES(?, ?, ?, ?, ?, ?)',
-				[$panel_id, $user_id, $panel['priority'], $panel['alarm'], $panel['refresh'], $panel['trefresh']]);
+				(panel_id, user_id, priority, alarm, refresh_interval, trend_interval, height)
+				VALUES(?, ?, ?, ?, ?, ?, ?)',
+				[$panel_id, $user_id, $panel['priority'], $panel['alarm'], $panel['refresh'], $panel['trefresh'], $panel['height'] ?? 'normal']);
 		}
 	}
 
 	$data              = [];
 	$data['columns'][] = ['name' => 'user_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'login_opts', 'type' => 'tinyint(1)', 'NULL' => false, 'default' => '0'];
-	$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false, 'default' => ''];
+	$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false];
 	$data['type']      = 'InnoDB';
 	$data['primary']   = 'user_id';
 	$data['comment']   = 'authorization';
@@ -329,7 +329,7 @@ function intropage_initialize_database(): void {
 	$data              = [];
 	$data['columns'][] = ['name' => 'user_group_id', 'type' => 'int(11)', 'NULL' => false];
 	$data['columns'][] = ['name' => 'login_opts', 'type' => 'tinyint(1)', 'NULL' => false, 'default' => '0'];
-	$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false, 'default' => ''];
+	$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false];
 	$data['type']      = 'InnoDB';
 	$data['primary']   = 'user_group_id';
 	$data['comment']   = 'authorization';
@@ -432,7 +432,7 @@ function intropage_upgrade_database(): void {
 
 			if (!db_column_exists('plugin_intropage_user_auth', 'permissions')) {
 				db_execute('ALTER TABLE plugin_intropage_user_auth
-					ADD COLUMN permissions BLOB default "" AFTER login_opts');
+					ADD COLUMN permissions BLOB AFTER login_opts');
 
 				$panels      = initialize_panel_library();
 				$permissions = db_fetch_assoc('SELECT * FROM plugin_intropage_user_auth');
@@ -546,7 +546,7 @@ function intropage_upgrade_database(): void {
 			$data              = [];
 			$data['columns'][] = ['name' => 'user_group_id', 'type' => 'int(11)', 'NULL' => false];
 			$data['columns'][] = ['name' => 'login_opts', 'type' => 'tinyint(1)', 'NULL' => false, 'default' => '0'];
-			$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false, 'default' => ''];
+			$data['columns'][] = ['name' => 'permissions', 'type' => 'blob', 'NULL' => false];
 			$data['type']      = 'InnoDB';
 			$data['primary']   = 'user_group_id';
 			$data['comment']   = 'authorization';
