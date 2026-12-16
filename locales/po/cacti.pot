@@ -567,6 +567,10 @@ msgid "Normal User"
 msgstr ""
 
 #: includes/settings.php
+msgid "Unable to load panel permissions"
+msgstr ""
+
+#: includes/settings.php
 #, php-format
 msgid "[edit: %s]"
 msgstr ""
