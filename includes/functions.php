@@ -710,7 +710,8 @@ function intropage_create_panel_data(string $panel_id): int {
 	$save['id']               = 0;
 	$save['panel_id']         = $panel_id;
 	$save['user_id']          = ($panel['level'] == PANEL_SYSTEM ? 0 : $_SESSION['sess_user_id']);
-	$save['last_update']      = '0000-00-00';
+	$save['last_update']      = date('Y-m-d H:i:s', time() - (int) $panel['refresh'] - 1);
+	$save['height']           = $panel['height'] ?? 'normal';
 	$save['data']             = '';
 	$save['priority']         = $panel['priority'];
 	$save['alarm']            = $panel['alarm'];
@@ -1076,7 +1077,7 @@ function intropage_actions(): void {
 			break;
 		case 'addpage':
 			if (filter_var($value, FILTER_VALIDATE_INT) && !intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
-				$dashboard_id = db_fetch_cell_prepared('SELECT MAX(dashboard_id)+1
+				$dashboard_id = db_fetch_cell_prepared('SELECT IFNULL(MAX(dashboard_id), 0) + 1
 				FROM plugin_intropage_dashboard
 				WHERE user_id = ?',
 					[$_SESSION['sess_user_id']]);
@@ -1307,7 +1308,7 @@ function intropage_actions(): void {
 						$dashboard = ['name' => ''];
 					}
 
-					$new_dashboard_id = db_fetch_cell_prepared('SELECT MAX(dashboard_id)+1
+					$new_dashboard_id = db_fetch_cell_prepared('SELECT IFNULL(MAX(dashboard_id), 0) + 1
 					FROM plugin_intropage_dashboard
 					WHERE user_id = ?',
 						[$_SESSION['sess_user_id']]);
@@ -1984,6 +1985,22 @@ function intropage_detail_panel(): void {
 }
 
 /**
+ * Record a completed collection, including the first run after installation.
+ * The poller runs under its process lock. Trend names are not unique.
+ *
+ * @return void
+ */
+function intropage_poller_finished(): void {
+	db_execute_prepared('INSERT INTO plugin_intropage_trends (name, value)
+		SELECT ?, NOW() FROM DUAL
+		WHERE NOT EXISTS (SELECT 1 FROM plugin_intropage_trends WHERE name = ?)',
+		['ar_poller_finish', 'ar_poller_finish']);
+
+	db_execute_prepared('UPDATE plugin_intropage_trends SET cur_timestamp = NOW() WHERE name = ?',
+		['ar_poller_finish']);
+}
+
+/**
  * AJAX endpoint polled by the dashboard's auto-refresh JS: compares the
  * timestamp of the last completed poller cycle against the last time
  * this user's dashboard was refreshed, printing '1' (and recording a
@@ -2108,7 +2125,7 @@ function get_panel($panel_id, int $user_id = 0): array {
 		$panel['id']               = 0;
 		$panel['panel_id']         = $panel_id;
 		$panel['user_id']          = ($definition['level'] == PANEL_SYSTEM ? 0 : $_SESSION['sess_user_id']);
-		$panel['last_update']      = $last_update;
+		$panel['last_update']      = date('Y-m-d H:i:s', $last_update);
 		$panel['data']             = '';
 		$panel['priority']         = $definition['priority'];
 		$panel['alarm']            = $definition['alarm'];

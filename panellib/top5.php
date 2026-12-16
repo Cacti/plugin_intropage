@@ -132,13 +132,31 @@ function register_top5(): array {
 }
 
 /**
+ * Read both alarm levels or use the setting's default pair.
+ *
+ * @param string $option  Configuration key.
+ * @param string $default Slash-separated default levels.
+ *
+ * @return array Two thresholds in the order stored by this setting.
+ */
+function top5_alarm_levels(string $option, string $default): array {
+	$parts = explode('/', (string) read_config_option($option));
+
+	if (cacti_count($parts) !== 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
+		return explode('/', $default);
+	}
+
+	return $parts;
+}
+
+/**
  * Reads the availability alarm levels, which are stored as yellow/red
  * unlike the red/yellow ping and polling levels.
  *
  * @return array [yellow, red] thresholds.
  */
 function top5_availability_levels(): array {
-	return explode('/', read_config_option('intropage_alert_worst_availability'));
+	return top5_alarm_levels('intropage_alert_worst_availability', '99/95');
 }
 
 /**
@@ -199,8 +217,7 @@ function top5_ping($panel, $user_id): void {
 			LIMIT " . $lines);
 
 		if (cacti_sizeof($sql_worst_host)) {
-			$color          = read_config_option('intropage_alert_worst_ping');
-			[$red, $yellow] = explode('/', $color);
+			[$red, $yellow] = top5_alarm_levels('intropage_alert_worst_ping', '20/10');
 
 			$panel['data'] = '<table class="cactiTable">' .
 				'<tr class="tableHeader">' .
@@ -365,8 +382,7 @@ function top5_polltime($panel, $user_id): void {
 			LIMIT " . $lines);
 
 		if (cacti_sizeof($sql_worst_host)) {
-			$color          = read_config_option('intropage_alert_worst_polling_time');
-			[$red, $yellow] = explode('/', $color);
+			[$red, $yellow] = top5_alarm_levels('intropage_alert_worst_polling_time', '20/10');
 
 			$panel['data'] = '<table class="cactiTable">' .
 				'<tr class="tableHeader">' .
@@ -558,8 +574,7 @@ function top5_ping_detail(): array {
 	$sql_worst_host = top5_detail_hosts('top5_ping');
 
 	if (cacti_sizeof($sql_worst_host)) {
-		$color          = read_config_option('intropage_alert_worst_ping');
-		[$red, $yellow] = explode('/', $color);
+		[$red, $yellow] = top5_alarm_levels('intropage_alert_worst_ping', '20/10');
 
 		$panel['detail'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .
@@ -693,8 +708,7 @@ function top5_polltime_detail(): array {
 	$sql_worst_host = top5_detail_hosts('top5_polltime');
 
 	if (cacti_sizeof($sql_worst_host)) {
-		$color         = read_config_option('intropage_alert_worst_polling_time');
-		[$red,$yellow] = explode('/',$color);
+		[$red, $yellow] = top5_alarm_levels('intropage_alert_worst_polling_time', '20/10');
 
 		$panel['detail'] = '<table class="cactiTable">' .
 			'<tr class="tableHeader">' .

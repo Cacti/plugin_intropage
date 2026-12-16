@@ -134,7 +134,11 @@ function poller_info($panel, $user_id): void {
 
 	$lines = get_panel_lines_count($panel['height'], $user_id);
 
-	$poller_interval = read_config_option('poller_interval');
+	$poller_interval = (int) read_config_option('poller_interval');
+
+	if ($poller_interval <= 0) {
+		$poller_interval = 300;
+	}
 
 	$panel['alarm'] = 'green';
 
@@ -414,7 +418,11 @@ function poller_stat($panel, $user_id, $timespan = 0): void {
 function poller_info_detail(): array {
 	global $config;
 
-	$poller_interval = read_config_option('poller_interval');
+	$poller_interval = (int) read_config_option('poller_interval');
+
+	if ($poller_interval <= 0) {
+		$poller_interval = 300;
+	}
 
 	$panel = [
 		'name'   => __('Poller Details', 'intropage'),

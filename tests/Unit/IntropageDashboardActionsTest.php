@@ -224,7 +224,7 @@ describe('default permissions for new users', function () {
 
 		intropage_ensure_user_permission(53);
 
-		expect(intropage_actions_writes('INSERT INTO plugin_intropage_user_auth')[0]['params'])->toBe([53])
+		expect(intropage_actions_writes('INSERT INTO plugin_intropage_user_auth')[0]['params'])->toBe([53, ''])
 			->and(intropage_actions_writes('SET permissions'))->toHaveCount(1);
 	});
 
