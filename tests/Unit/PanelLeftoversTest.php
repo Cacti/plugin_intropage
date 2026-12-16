@@ -39,7 +39,7 @@ if (!function_exists('api_data_source_get_interface_speed')) {
 	function api_data_source_get_interface_speed($data_local) {
 		$GLOBALS['__test_speed_calls'][] = $data_local['local_data_id'];
 
-		return 8000;
+		return $data_local['ifSpeed'] ?? 8000;
 	}
 }
 
@@ -348,6 +348,19 @@ describe('Poll ratio levels', function () {
 });
 
 describe('Busiest Interface Utilization', function () {
+	it('omits a direction with no usable speed while keeping the next interface', function () {
+		if (!defined('LEFTOVERS_SPEED_STUB')) {
+			$this->markTestSkipped('The interface speed lookup is already loaded');
+		}
+
+		$values = busiest_interface_percentages([
+			['local_data_id' => 4, 'rrd_name' => 'traffic_in', 'value' => 500, 'ifSpeed' => 0],
+			['local_data_id' => 5, 'rrd_name' => 'traffic_in', 'value' => 300, 'ifSpeed' => 8000],
+		]);
+
+		expect($values)->toBe(['5-traffic_in' => 30.0]);
+	});
+
 	it('uses the peak sample of each direction and looks the speed up once per data source', function () {
 		if (!defined('LEFTOVERS_SPEED_STUB')) {
 			$this->markTestSkipped('Cacti\'s interface speed lookup is already loaded');

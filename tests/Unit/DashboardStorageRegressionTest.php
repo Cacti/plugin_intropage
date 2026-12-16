@@ -111,25 +111,39 @@ it('does not declare a literal default on a permissions blob', function () {
 	expect(plugin_test_read_source('includes/database.php'))->not->toMatch('/permissions\s+BLOB\s+default\s+["\']/i');
 });
 
-it('allocates the first dashboard and continues after the largest id for that user', function () {
-	// The action handlers exit after redirecting. Exercise their SQL separately.
-	$source = plugin_test_read_source('includes/functions.php');
-	preg_match_all("/'(SELECT [^']*MAX\\(dashboard_id\\)[^']*FROM plugin_intropage_dashboard[^']*)'/i", $source, $matches);
+if (!function_exists('get_username')) {
+	function get_username($id) {
+		return 'owner' . $id;
+	}
+}
 
-	expect($matches[1])->not->toBeEmpty();
-
+it('allocates the first dashboard and continues after the largest id for that user', function ($action) {
 	$db = new PDO('sqlite::memory:');
 	$db->exec('CREATE TABLE plugin_intropage_dashboard (user_id INTEGER, dashboard_id INTEGER)');
 	$db->exec('INSERT INTO plugin_intropage_dashboard VALUES (8, 3), (8, 7)');
+	$GLOBALS['__test_request'] = ['intropage_action' => $action];
+	$GLOBALS['__test_query'] = static function ($kind, $sql, $params) use ($db) {
+		if (str_contains($sql, 'MAX(dashboard_id)')) {
+			$query = $db->prepare($sql);
+			expect($params)->toBe([807]);
+			$query->execute($params);
+			expect($query->fetchColumn())->toBe(1);
+			$query->execute([8]);
+			expect($query->fetchColumn())->toBe(8);
 
-	foreach ($matches[1] as $sql) {
-		$query = $db->prepare($sql);
-		$query->execute([807]);
-		expect($query->fetchColumn())->toBe(1);
-		$query->execute([8]);
-		expect($query->fetchColumn())->toBe(8);
-	}
-});
+			// Stop at the database boundary before the handler redirects and exits.
+			throw new RuntimeException('dashboard id checked');
+		}
+
+		if ($kind === 'row') {
+			return ['name' => 'Example', 'user_id' => 8];
+		}
+
+		return str_contains($sql, 'SELECT shared') ? 1 : 0;
+	};
+
+	expect(fn () => intropage_actions())->toThrow(RuntimeException::class, 'dashboard id checked');
+})->with(['addpage_1', 'useshared_3_8']);
 
 it('does not select panels without a trend function even when the system row is missing', function () {
 	$source = plugin_test_read_source('poller_intropage.php') . plugin_test_read_source('includes/functions.php');
