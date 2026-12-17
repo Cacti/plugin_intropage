@@ -1176,7 +1176,7 @@ function intropage_actions(): void {
 				}
 
 				if ($_SESSION['sess_current_timespan'] == 0) {
-					raise_message('custom_error',__('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'));
+					raise_message('custom_error', __('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'), MESSAGE_LEVEL_WARN);
 					$span = 1;
 				} else {
 					$span = $_SESSION['sess_current_timespan'];
@@ -1361,7 +1361,7 @@ function intropage_actions(): void {
 					exit;
 					// @codeCoverageIgnoreEnd
 				} else {
-					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_INFO);
+					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_ERROR);
 				}
 			}
 

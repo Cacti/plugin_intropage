@@ -428,6 +428,9 @@ if (!defined('POLLER_VERBOSITY_NONE')) {
 if (!defined('MESSAGE_LEVEL_INFO')) {
 	define('MESSAGE_LEVEL_INFO', 1);
 }
+if (!defined('MESSAGE_LEVEL_WARN')) {
+	define('MESSAGE_LEVEL_WARN', 2);
+}
 if (!defined('MESSAGE_LEVEL_ERROR')) {
 	define('MESSAGE_LEVEL_ERROR', 3);
 }

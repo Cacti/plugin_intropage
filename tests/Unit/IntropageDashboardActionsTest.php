@@ -131,14 +131,14 @@ describe('the dashboard limit', function () {
 });
 
 describe('using a dashboard that is not shared', function () {
-	it('reports it at Cacti\'s info level and adds nothing', function () {
+	it('reports it at Cacti\'s error level and adds nothing', function () {
 		$GLOBALS['__test_query']   = fn ($kind, $sql, $params) => $kind === 'cell' ? '0' : [];
 		$GLOBALS['__test_request'] = ['intropage_action' => 'useshared_2_60'];
 
 		intropage_actions();
 
-		// Cacti's include/global_constants.php: MESSAGE_LEVEL_INFO is 1
-		expect($GLOBALS['__test_messages'])->toBe([['share_panel_error', 1]])
+		// Cacti's include/global_constants.php: MESSAGE_LEVEL_ERROR is 3
+		expect($GLOBALS['__test_messages'])->toBe([['share_panel_error', 3]])
 			->and(intropage_actions_writes('INSERT INTO plugin_intropage_dashboard'))->toBe([]);
 	});
 });
@@ -211,6 +211,23 @@ describe('the session dashboard', function () {
 
 		// The replaced favourite's placements go with its row
 		expect(intropage_actions_writes('DELETE pda'))->toHaveCount(1);
+	});
+
+	it('warns that a zoomed or custom timespan is replaced and still adds the graph', function () {
+		$_SESSION['sess_current_timespan'] = 0;
+		$_SESSION['dashboard_id']          = 2;
+		$GLOBALS['__test_query']           = fn ($kind, $sql, $params) => $kind === 'cell' ? '0' : [];
+
+		$GLOBALS['__test_request'] = ['intropage_action' => 'favgraph', 'graph_id' => '12'];
+
+		intropage_actions();
+
+		$insert = intropage_actions_writes('INSERT INTO plugin_intropage_panel_data');
+
+		// Cacti's include/global_constants.php: MESSAGE_LEVEL_WARN is 2
+		expect($GLOBALS['__test_messages'])->toBe([['custom_error', 2]])
+			->and($insert)->toHaveCount(1)
+			->and($insert[0]['params'][2])->toBe(1);
 	});
 });
 
