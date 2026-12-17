@@ -425,15 +425,12 @@ if (!defined('POLLER_VERBOSITY_NONE')) {
 }
 
 // Message levels as Cacti's include/global_constants.php defines them
-if (!defined('MESSAGE_LEVEL_INFO')) {
-	define('MESSAGE_LEVEL_INFO', 1);
+foreach (array('MESSAGE_LEVEL_INFO' => 1, 'MESSAGE_LEVEL_WARN' => 2, 'MESSAGE_LEVEL_ERROR' => 3) as $intropage_level_name => $intropage_level) {
+	if (!defined($intropage_level_name)) {
+		define($intropage_level_name, $intropage_level);
+	}
 }
-if (!defined('MESSAGE_LEVEL_WARN')) {
-	define('MESSAGE_LEVEL_WARN', 2);
-}
-if (!defined('MESSAGE_LEVEL_ERROR')) {
-	define('MESSAGE_LEVEL_ERROR', 3);
-}
+unset($intropage_level_name, $intropage_level);
 
 if (!function_exists('number_format_i18n')) {
 	function number_format_i18n(mixed $number, int $decimals = 0): string {
