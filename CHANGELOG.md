@@ -1,17 +1,16 @@
 # Changelog
 
---- develop ---
+--- 5.1 ---
 
-* issue#554: Preserve user and group panel permissions when panel queries fail and report unsuccessful saves
-* issue#537: Keep the dashboard site and device filters when opening Top 5 details
 * issue#499: Fit graph images to dashboard cards and handle graph clicks and failed poller refreshes
+* issue#537: Keep the dashboard site and device filters when opening Top 5 details
+* issue#541: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed
+* issue#554: Preserve user and group panel permissions when panel queries fail and report unsuccessful saves
 * issue#556: Keep new dashboard panel heights and refresh on the first poll, even with incomplete metric settings
-* feature: Switch dashboards with a dropdown instead of tabs, with the dashboard filters beside it
-* feature: Site and Device filter changes last for the session; a Save button keeps them for the dashboard, and a Default button sets the dashboard shown first after login
-* issue: Treat a failed panel, user or dashboard query as no rows; the poller stopped with a TypeError in intropage_poller_due_panels() when its query failed
-* issue: Use cacti_sizeof()/cacti_count() in place of the sizeof()/count() builtins
-* feature: Open the dashboard settings (dashboard names and panel update frequencies) from the cog in a dialog instead of replacing the page
 * feature#539: Add a Sites panel with device, threshold and maintenance counts per site
+* feature#540: Switch dashboards with a dropdown instead of tabs, with the dashboard filters beside it
+* feature#540: Keep Site and Device filter changes for the session, with a Save button that keeps them for the dashboard and a Default button that sets the dashboard shown first after login
+* feature#542: Open the dashboard settings (dashboard names and panel update frequencies) from the cog in a dialog instead of replacing the page
 
 --- 5.0.2 ---
 
