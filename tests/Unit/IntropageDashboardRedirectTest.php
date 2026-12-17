@@ -65,7 +65,9 @@ CHILD;
 			'INTROPAGE_PAGE'      => INTROPAGE_REDIRECT_PAGE,
 		];
 
-		$process = proc_open([$cgi, '-d', 'display_errors=stderr', $tmp], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+		// With the JIT on, a coverage extension makes PHP print a startup
+		// warning; the child needs neither, and any other message fails.
+		$process = proc_open([$cgi, '-d', 'display_errors=stderr', '-d', 'opcache.jit=disable', $tmp], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
 
 		expect($process)->toBeResource();
 
