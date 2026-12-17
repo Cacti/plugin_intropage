@@ -1,2 +1,18 @@
 # Normalize all text files to LF line endings, regardless of platform.
 * text=auto eol=lf
+
+# Git detects binary content on its own; these rules keep the tracked binary
+# types from ever being normalized.
+*.png   binary
+*.gif   binary
+*.mo    binary
+
+# Development-only paths stay out of `git archive` release tarballs. The plugin
+# needs everything else at runtime or install time, including INFO, setup.php,
+# manifest.json and locales/.
+/.gitattributes  export-ignore
+/.github/        export-ignore
+/.gitignore      export-ignore
+/AGENTS.md       export-ignore
+/phpunit.xml     export-ignore
+/tests/          export-ignore
