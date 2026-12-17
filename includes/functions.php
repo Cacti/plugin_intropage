@@ -1356,7 +1356,7 @@ function intropage_actions(): void {
 					// @codeCoverageIgnoreStart
 					$_SESSION['dashboard_id'] = (int) $new_dashboard_id;
 
-					header('Location: ' . "$redirectPage?header=false&dashboard_id=" . (int) $new_dashboard_id);
+					header('Location: ' . intropage_dashboard_location($redirectPage) . '&dashboard_id=' . (int) $new_dashboard_id);
 
 					exit;
 					// @codeCoverageIgnoreEnd
