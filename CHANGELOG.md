@@ -2,7 +2,7 @@
 
 --- develop ---
 
-* issue#560: Send the dashboard add and remove redirects as plain URLs, and use Cacti's message level values in the unit test bootstrap
+* issue#560: Send the dashboard add and remove redirects as plain URLs, show the non-shared dashboard message at error level and the custom timespan message at warning level, and use Cacti's message level values in the unit test bootstrap
 
 --- 5.1 ---
 
