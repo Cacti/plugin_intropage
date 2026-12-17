@@ -943,6 +943,19 @@ function intropage_action_settings(): void {
 }
 
 /**
+ * Builds the Location target after a dashboard is added or removed. A
+ * header takes a URL, not HTML, so the page is not HTML-escaped: an escaped
+ * '&' would arrive as '&amp;'.
+ *
+ * @param string $page The Intropage page, built from the configured url_path.
+ *
+ * @return string The URL to redirect to.
+ */
+function intropage_dashboard_location(string $page): string {
+	return $page . '?header=false';
+}
+
+/**
  * Handles all per-panel/dashboard user actions encoded in the
  * 'intropage_action' request variable (e.g. 'heightless'/'heightmore'
  * to resize a panel, refresh interval changes, enabling/disabling
@@ -1069,9 +1082,12 @@ function intropage_actions(): void {
 
 				raise_message('dashboard_removed', __('Dashboard has been removed', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				header('Location: ' . html_escape("$redirectPage?header=false"));
+				// The redirect ends the request; the URL is unit-tested via intropage_dashboard_location().
+				// @codeCoverageIgnoreStart
+				header('Location: ' . intropage_dashboard_location($redirectPage));
 
 				exit;
+				// @codeCoverageIgnoreEnd
 			}
 
 			break;
@@ -1091,9 +1107,12 @@ function intropage_actions(): void {
 
 				raise_message('dashboard_added', __('Dashboard has been added', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				header('Location: ' . html_escape("$redirectPage?header=false"));
+				// The redirect ends the request; the URL is unit-tested via intropage_dashboard_location().
+				// @codeCoverageIgnoreStart
+				header('Location: ' . intropage_dashboard_location($redirectPage));
 
 				exit;
+				// @codeCoverageIgnoreEnd
 			}
 
 			if (intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
@@ -1113,7 +1132,7 @@ function intropage_actions(): void {
 
 				raise_message('dashboard_added', __('Dashboard has been added', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				header('Location: ' . html_escape("$redirectPage?header=false"));
+				header('Location: ' . intropage_dashboard_location($redirectPage));
 
 				exit;
 			}
@@ -1157,7 +1176,7 @@ function intropage_actions(): void {
 				}
 
 				if ($_SESSION['sess_current_timespan'] == 0) {
-					raise_message('custom_error',__('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'));
+					raise_message('custom_error', __('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'), MESSAGE_LEVEL_WARN);
 					$span = 1;
 				} else {
 					$span = $_SESSION['sess_current_timespan'];
@@ -1337,12 +1356,12 @@ function intropage_actions(): void {
 					// @codeCoverageIgnoreStart
 					$_SESSION['dashboard_id'] = (int) $new_dashboard_id;
 
-					header('Location: ' . "$redirectPage?header=false&dashboard_id=" . (int) $new_dashboard_id);
+					header('Location: ' . intropage_dashboard_location($redirectPage) . '&dashboard_id=' . (int) $new_dashboard_id);
 
 					exit;
 					// @codeCoverageIgnoreEnd
 				} else {
-					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_INFO);
+					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_ERROR);
 				}
 			}
 

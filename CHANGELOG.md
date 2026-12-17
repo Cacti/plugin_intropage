@@ -1,5 +1,9 @@
 # Changelog
 
+--- develop ---
+
+* issue#560: Send the dashboard add and remove redirects as plain URLs, show the non-shared dashboard message at error level and the custom timespan message at warning level, and use Cacti's message level values in the unit test bootstrap
+
 --- 5.1 ---
 
 * issue#499: Fit graph images to dashboard cards and handle graph clicks and failed poller refreshes
