@@ -25,6 +25,7 @@ beforeEach(function () {
 	$GLOBALS['__test_saves']          = [];
 	$GLOBALS['__test_request']        = [];
 	$GLOBALS['__test_user_settings']  = [];
+	$GLOBALS['__test_messages']       = [];
 	$_POST                            = [];
 
 	$_SESSION['sess_user_id'] = 51;
@@ -116,6 +117,29 @@ describe('the dashboard limit', function () {
 
 		expect(intropage_actions_writes('INSERT INTO plugin_intropage_dashboard'))->toBe([])
 			->and(intropage_actions_writes('INSERT INTO plugin_intropage_panel_data'))->toBe([]);
+	});
+
+	it('reports the limit at Cacti\'s error level', function () {
+		$GLOBALS['__test_query']   = fn ($kind, $sql, $params) => $kind === 'cell' ? '9' : [];
+		$GLOBALS['__test_request'] = ['intropage_action' => 'addpage_1'];
+
+		intropage_actions();
+
+		// Cacti's include/global_constants.php: MESSAGE_LEVEL_ERROR is 3
+		expect($GLOBALS['__test_messages'])->toBe([['dashboard_limit', 3]]);
+	});
+});
+
+describe('using a dashboard that is not shared', function () {
+	it('reports it at Cacti\'s info level and adds nothing', function () {
+		$GLOBALS['__test_query']   = fn ($kind, $sql, $params) => $kind === 'cell' ? '0' : [];
+		$GLOBALS['__test_request'] = ['intropage_action' => 'useshared_2_60'];
+
+		intropage_actions();
+
+		// Cacti's include/global_constants.php: MESSAGE_LEVEL_INFO is 1
+		expect($GLOBALS['__test_messages'])->toBe([['share_panel_error', 1]])
+			->and(intropage_actions_writes('INSERT INTO plugin_intropage_dashboard'))->toBe([]);
 	});
 });
 

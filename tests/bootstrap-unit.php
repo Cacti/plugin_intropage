@@ -342,6 +342,7 @@ if (!function_exists('set_user_setting')) {
 }
 if (!function_exists('raise_message')) {
 	function raise_message($i, $t = '', $l = 0) {
+		$GLOBALS['__test_messages'][] = [$i, $l];
 	}
 }
 if (!function_exists('get_request_var')) {
@@ -422,8 +423,13 @@ if (!defined('POLLER_VERBOSITY_DEBUG')) {
 if (!defined('POLLER_VERBOSITY_NONE')) {
 	define('POLLER_VERBOSITY_NONE', 6);
 }
+
+// Message levels as Cacti's include/global_constants.php defines them
+if (!defined('MESSAGE_LEVEL_INFO')) {
+	define('MESSAGE_LEVEL_INFO', 1);
+}
 if (!defined('MESSAGE_LEVEL_ERROR')) {
-	define('MESSAGE_LEVEL_ERROR', 1);
+	define('MESSAGE_LEVEL_ERROR', 3);
 }
 
 if (!function_exists('number_format_i18n')) {
