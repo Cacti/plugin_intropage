@@ -143,6 +143,15 @@ describe('using a dashboard that is not shared', function () {
 	});
 });
 
+describe('the dashboard redirect', function () {
+	it('keeps the page URL as a URL, not HTML', function () {
+		$page = '/cacti&site=1/plugins/intropage/intropage.php';
+
+		expect(intropage_dashboard_location($page))
+			->toBe('/cacti&site=1/plugins/intropage/intropage.php?header=false');
+	});
+});
+
 describe('the session dashboard', function () {
 	it('is the dashboard recorded in the session', function () {
 		$_SESSION['dashboard_id'] = 4;
