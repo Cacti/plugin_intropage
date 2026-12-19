@@ -199,11 +199,7 @@ function alert_host($panel, $user_id): void {
 					break;
 				}
 
-				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
-				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
-				}
+				$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
 
 				$row .= '<td>' . $line['chdate'] . '</td><td>';
 
@@ -331,11 +327,7 @@ function alert_host_detail(): array {
 			$i = 0;
 
 			foreach ($result as $line) {
-				if ($console_access) {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
-				} else {
-					$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
-				}
+				$row = '<tr class="' . ($i % 2 == 0 ? 'even' : 'odd') . '">';
 
 				$row .= '<td>' . $line['chdate'] . '</td><td>';
 
