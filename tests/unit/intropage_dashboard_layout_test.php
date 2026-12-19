@@ -436,9 +436,17 @@ function intropage_cache_nested_update(array $panel, int $user_id): void {
  * Keeps an active PHP session in memory for the tests, so starting one
  * neither writes files nor sends headers.
  */
-final class IntropageMemorySession implements SessionHandlerInterface, SessionIdInterface {
+final class IntropageMemorySession implements SessionHandlerInterface, SessionIdInterface, SessionUpdateTimestampHandlerInterface {
 	public function create_sid(): string {
 		return 'intropagetest' . bin2hex(random_bytes(8));
+	}
+
+	public function validateId(string $id): bool {
+		return true;
+	}
+
+	public function updateTimestamp(string $id, string $data): bool {
+		return true;
 	}
 
 	public function open(string $path, string $name): bool {

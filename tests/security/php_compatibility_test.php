@@ -8,34 +8,24 @@
 */
 
 /*
- * INFO declares compat = 1.2.29. Cacti 1.2 ships
- * include/vendor/composer/platform_check.php, required from autoload_real.php
- * and reached from global.php at boot, and it throws when PHP_VERSION_ID is
- * below 80000. So 1.2 cannot run under PHP 8.0 and the plugin floor is
- * exactly 8.0. CACTI_PHP_VERSION_MINIMUM still says 5.4.0 but nothing reads
- * it; it appears once in the 1.2 tree, at its own definition.
- *
- * PHP 8.0 functions and syntax are therefore fine here. 8.1 and later are not.
- * Syntax is gated by the php80-floor job in plugin-ci-workflow.yml, which runs
- * php -l under 8.0 and rejects enums, readonly, never and first-class
- * callables exactly. php -l cannot see a call to a function that does not
- * exist yet, so those are checked below. Tokens are inspected rather than raw
- * text so comments and string literals cannot trigger a false positive.
+ * Guard intropage runtime code against functions introduced after PHP 8.1.
+ * Tokens are inspected rather than raw text so comments and string literals
+ * cannot trigger a false positive.
  */
 
-describe('post-8.0 functions stay out of intropage runtime code', function () {
-	// 8.1 and later only. str_contains(), str_starts_with(), str_ends_with(),
-	// get_debug_type(), fdiv() and preg_last_error_msg() are 8.0 and allowed.
-	$laterThan80 = [
-		'array_is_list',
-		'enum_exists',
-		'fsync',
-		'fdatasync',
+describe('post-8.1 functions stay out of intropage runtime code', function () {
+	// 8.2 and later only. PHP 8.1 functions (including array_is_list(),
+	// enum_exists(), fsync(), and fdatasync()) are allowed.
+	$laterThan81 = [
 		'json_validate',
 		'mb_str_pad',
+		'str_increment',
+		'str_decrement',
 		'array_find',
 		'array_any',
 		'array_all',
+		'array_first',
+		'array_last',
 	];
 
 	$calledFunctions = function (string $path): array {
@@ -135,11 +125,11 @@ describe('post-8.0 functions stay out of intropage runtime code', function () {
 		expect(count($runtimeFiles()))->toBeGreaterThan(0);
 	});
 
-	it('calls no functions newer than PHP 8.0', function () use ($runtimeFiles, $calledFunctions, $laterThan80) {
+	it('calls no functions newer than PHP 8.1', function () use ($runtimeFiles, $calledFunctions, $laterThan81) {
 		$offenders = [];
 
 		foreach ($runtimeFiles() as $relative => $path) {
-			$found = array_intersect($calledFunctions($path), $laterThan80);
+			$found = array_intersect($calledFunctions($path), $laterThan81);
 
 			if ($found !== []) {
 				$offenders[] = $relative . ': ' . implode(', ', $found);

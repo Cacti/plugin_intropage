@@ -11,7 +11,7 @@
  * Traceability report for a change: lists every added or modified executable
  * line of the non-test PHP files and the tests that execute it, from
  *
- *   - the Xdebug dumps written by tests/Integration/coverage-prepend.php while
+ *   - the Xdebug dumps written by tests/integration/coverage-prepend.php while
  *     the end-to-end tests drove the real entry points (one sub-directory per
  *     test), and
  *   - optionally the PHPUnit XML coverage report of the unit tests
