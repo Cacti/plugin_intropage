@@ -84,10 +84,6 @@ it('writes nothing from the coverage prepend file without the environment', func
 });
 
 it('keeps the coverage dump inside its directory whatever the token file says', function () {
-	if (!function_exists('xdebug_start_code_coverage')) {
-		$this->markTestSkipped('Xdebug is not loaded.');
-	}
-
 	$file = realpath(__DIR__ . '/../integration/coverage-prepend.php');
 	$root = sys_get_temp_dir() . '/intropage-inert-' . bin2hex(random_bytes(6));
 	$dir  = $root . '/dumps';
@@ -102,7 +98,7 @@ it('keeps the coverage dump inside its directory whatever the token file says', 
 	expect($output)->toBe(['ran']);
 	expect(is_dir($root . '/escape'))->toBeFalse();
 	expect(count(glob($dir . '/untagged/*.json')))->toBe(1);
-});
+})->skip(!function_exists('xdebug_start_code_coverage'), 'Xdebug is not loaded.');
 
 it('does nothing when the upgrade runner is executed without the test environment', function () {
 	$output = [];
