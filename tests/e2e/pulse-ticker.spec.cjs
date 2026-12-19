@@ -3,7 +3,7 @@
 
 /*
  * The Data Source Ticker in every theme. The fixture is the output of the real
- * panel function (tests/Unit/IntropagePulseTickerTest.php writes and checks
+ * panel function (tests/unit/intropage_pulse_ticker_test.php writes and checks
  * it), so these tests style exactly what the plugin renders.
  */
 

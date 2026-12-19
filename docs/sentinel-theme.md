@@ -21,7 +21,7 @@ that its alert data is visible.
 ## Network Command panels
 
 `tests/e2e/command-panels.spec.cjs` styles the output of the real Network
-Command panel functions, which `tests/Unit/IntropageCommandFixtureTest.php`
+Command panel functions, which `tests/unit/intropage_command_fixture_test.php`
 writes to `tests/fixtures/Ui/command-panels.html`. It checks text contrast of
 at least 4.5:1, a distinct colour for each severity on map pins, arcs and
 sparklines, the sparkline height, the 5:2 shape of the world and country maps,

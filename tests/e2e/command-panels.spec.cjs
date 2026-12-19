@@ -3,7 +3,7 @@
 
 /*
  * Network Command panels in every theme. The fixture is the output of the
- * real panel functions (tests/Unit/IntropageCommandFixtureTest.php writes and
+ * real panel functions (tests/unit/intropage_command_fixture_test.php writes and
  * checks it), so these tests style exactly what the plugin renders.
  */
 

@@ -15,7 +15,7 @@
  */
 
 it('does nothing when the end-to-end test file is executed directly', function () {
-	$file = realpath(__DIR__ . '/../Integration/IntropageHttpTest.php');
+	$file = realpath(__DIR__ . '/../integration/intropage_http_test.php');
 
 	expect($file)->not->toBeFalse();
 
@@ -29,7 +29,7 @@ it('does nothing when the end-to-end test file is executed directly', function (
 });
 
 it('guards the end-to-end test file before it declares anything', function () {
-	$source = file_get_contents(__DIR__ . '/../Integration/IntropageHttpTest.php');
+	$source = file_get_contents(__DIR__ . '/../integration/intropage_http_test.php');
 
 	$guard = strpos($source, "function_exists('beforeAll')");
 	$first = strpos($source, 'const INTROPAGE_E2E_PASS');
@@ -44,7 +44,7 @@ it('guards the end-to-end test file before it declares anything', function () {
 });
 
 it('does nothing when the coverage prepend file is executed directly', function () {
-	$file = realpath(__DIR__ . '/../Integration/coverage-prepend.php');
+	$file = realpath(__DIR__ . '/../integration/coverage-prepend.php');
 	$dir  = sys_get_temp_dir() . '/intropage-inert-' . bin2hex(random_bytes(6));
 
 	mkdir($dir, 0700);
@@ -71,7 +71,7 @@ function intropage_inert_script(string $dir, string $plugin): string {
 }
 
 it('writes nothing from the coverage prepend file without the environment', function () {
-	$file   = realpath(__DIR__ . '/../Integration/coverage-prepend.php');
+	$file   = realpath(__DIR__ . '/../integration/coverage-prepend.php');
 	$dir    = sys_get_temp_dir() . '/intropage-inert-' . bin2hex(random_bytes(6));
 	$output = [];
 
@@ -84,11 +84,7 @@ it('writes nothing from the coverage prepend file without the environment', func
 });
 
 it('keeps the coverage dump inside its directory whatever the token file says', function () {
-	if (!function_exists('xdebug_start_code_coverage')) {
-		$this->markTestSkipped('Xdebug is not loaded.');
-	}
-
-	$file = realpath(__DIR__ . '/../Integration/coverage-prepend.php');
+	$file = realpath(__DIR__ . '/../integration/coverage-prepend.php');
 	$root = sys_get_temp_dir() . '/intropage-inert-' . bin2hex(random_bytes(6));
 	$dir  = $root . '/dumps';
 
@@ -102,13 +98,13 @@ it('keeps the coverage dump inside its directory whatever the token file says', 
 	expect($output)->toBe(['ran']);
 	expect(is_dir($root . '/escape'))->toBeFalse();
 	expect(count(glob($dir . '/untagged/*.json')))->toBe(1);
-});
+})->skip(!function_exists('xdebug_start_code_coverage'), 'Xdebug is not loaded.');
 
 it('does nothing when the upgrade runner is executed without the test environment', function () {
 	$output = [];
 	$status = 1;
 
-	exec('env -u INTROPAGE_E2E_CACTI -u INTROPAGE_E2E_UPGRADE_BASE ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(realpath(__DIR__ . '/../Integration/upgrade-runner.php')) . ' 2>&1', $output, $status);
+	exec('env -u INTROPAGE_E2E_CACTI -u INTROPAGE_E2E_UPGRADE_BASE ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(realpath(__DIR__ . '/../integration/upgrade-runner.php')) . ' 2>&1', $output, $status);
 
 	expect($output)->toBe([]);
 	expect($status)->toBe(0);
@@ -118,7 +114,7 @@ it('does nothing when the hook runner is executed without the test environment',
 	$output = [];
 	$status = 1;
 
-	exec('env -u INTROPAGE_E2E_CACTI -u INTROPAGE_E2E_HOOK_USER -u INTROPAGE_E2E_HOOK_GRAPH ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(realpath(__DIR__ . '/../Integration/hook-runner.php')) . ' 2>&1', $output, $status);
+	exec('env -u INTROPAGE_E2E_CACTI -u INTROPAGE_E2E_HOOK_USER -u INTROPAGE_E2E_HOOK_GRAPH ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(realpath(__DIR__ . '/../integration/hook-runner.php')) . ' 2>&1', $output, $status);
 
 	expect($output)->toBe([]);
 	expect($status)->toBe(0);

@@ -40,21 +40,19 @@ describe('intropage_chart_column', function () {
 });
 
 describe('intropage_prepare_graph label handling', function () {
-	foreach (['pie', 'treemap'] as $type) {
-		it("does not let a $type label end its string literal", function () use ($type) {
-			$label = "x',0]];marker();//";
+	it('does not let a chart label end its string literal', function (string $type) {
+		$label = "x',0]];marker();//";
 
-			$html = intropage_prepare_graph([
-				$type => [
-					'title' => 'Templates',
-					'label' => [$label],
-					'data'  => [4],
-				],
-			], 1);
+		$html = intropage_prepare_graph([
+			$type => [
+				'title' => 'Templates',
+				'label' => [$label],
+				'data'  => [4],
+			],
+		], 1);
 
-			expect($html)->toContain('["x\u0027,0]];marker();\/\/",4],');
-			expect($html)->not->toContain("['x',0]]");
-			expect($html)->not->toContain("',0]];marker()");
-		});
-	}
+		expect($html)->toContain('["x\u0027,0]];marker();\/\/",4],')
+			->not->toContain("['x',0]]")
+			->not->toContain("',0]];marker()");
+	})->with(['pie', 'treemap']);
 });
