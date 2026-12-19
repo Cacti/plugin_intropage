@@ -442,7 +442,7 @@ function intropage_e2e_poller(): array {
 	$prefix = '';
 
 	if ($config['cov'] !== '') {
-		$prepend = $config['cacti'] . '/plugins/intropage/tests/Integration/coverage-prepend.php';
+		$prepend = $config['cacti'] . '/plugins/intropage/tests/integration/coverage-prepend.php';
 		$prefix  = ' -d memory_limit=1G -d xdebug.mode=coverage -d auto_prepend_file=' . escapeshellarg($prepend);
 	}
 
