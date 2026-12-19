@@ -358,3 +358,74 @@ function intropage_merge_timeline_overlays(array $availability, array $thold_eve
 
 	return $timeline;
 }
+
+/**
+ * Registers or queries a named Intropage dataset provider (#543, #544).
+ *
+ * @param string        $provider_id Provider identifier (e.g. 'availability', 'thold_breaches').
+ * @param callable|null $handler     Optional callback fn(int $user_id, array $scope): array.
+ * @param int           $ttl         Default cache TTL in seconds.
+ *
+ * @return array<string, array{handler:callable, ttl:int}>
+ */
+function intropage_dataset_provider_registry(string $provider_id = '', ?callable $handler = null, int $ttl = 60): array {
+	static $registry = array();
+
+	if ($provider_id !== '' && $handler !== null) {
+		$registry[$provider_id] = array(
+			'handler' => $handler,
+			'ttl'     => max(1, $ttl),
+		);
+	}
+
+	return $registry;
+}
+
+/**
+ * Registers a named Intropage dataset provider.
+ *
+ * @param string   $provider_id Provider identifier.
+ * @param callable $handler     Callback fn(int $user_id, array $scope): array.
+ * @param int      $ttl         Default cache TTL in seconds.
+ *
+ * @return void
+ */
+function intropage_register_dataset_provider(string $provider_id, callable $handler, int $ttl = 60): void {
+	intropage_dataset_provider_registry($provider_id, $handler, $ttl);
+}
+
+/**
+ * Queries a registered Intropage dataset provider through the permission-scoped
+ * cache and optional dataset transformations.
+ *
+ * @param string               $provider_id Provider identifier.
+ * @param int                  $user_id     Cacti user id.
+ * @param array<string, mixed> $scope       Scope parameters (e.g. site_id).
+ * @param array<string, mixed> $transforms  Optional dataset transforms.
+ * @param int|null             $now         Optional Unix timestamp.
+ *
+ * @return array{ok:bool, error:string, envelope:array<string, mixed>|null, cache_hit:bool}
+ */
+function intropage_query_dataset_provider(string $provider_id, int $user_id, array $scope = array(), array $transforms = array(), ?int $now = null): array {
+	$registry = intropage_dataset_provider_registry();
+
+	if (!isset($registry[$provider_id])) {
+		return array('ok' => false, 'error' => 'unknown_provider', 'envelope' => null, 'cache_hit' => false);
+	}
+
+	$entry  = $registry[$provider_id];
+	$result = intropage_scoped_cache_get(
+		$provider_id,
+		$user_id,
+		fn (): array => ($entry['handler'])($user_id, $scope),
+		$entry['ttl'],
+		$scope,
+		$now
+	);
+
+	$envelope = !empty($transforms)
+		? intropage_transform_dataset($result['envelope'], $transforms)
+		: $result['envelope'];
+
+	return array('ok' => true, 'error' => '', 'envelope' => $envelope, 'cache_hit' => $result['cache_hit']);
+}

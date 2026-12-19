@@ -119,4 +119,22 @@ describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', functi
 				->and($res['dashboard']['layout'])->toBe('grid');
 		}
 	});
+
+	it('registers and queries named dataset providers through scoped cache and transforms', function () {
+		intropage_register_dataset_provider('test_devices', function (int $user_id, array $scope): array {
+			return [
+				['user' => $user_id, 'site' => $scope['site_id'] ?? 0, 'status' => 'up'],
+				['user' => $user_id, 'site' => $scope['site_id'] ?? 0, 'status' => 'down'],
+			];
+		}, 120);
+
+		$missing = intropage_query_dataset_provider('nonexistent', 1);
+		expect($missing['ok'])->toBeFalse()
+			->and($missing['error'])->toBe('unknown_provider');
+
+		$res = intropage_query_dataset_provider('test_devices', 5, ['site_id' => 3], ['filter' => ['status' => 'down']], 5000);
+		expect($res['ok'])->toBeTrue()
+			->and($res['envelope']['rows'])->toHaveCount(1)
+			->and($res['envelope']['rows'][0]['site'])->toBe(3);
+	});
 });
