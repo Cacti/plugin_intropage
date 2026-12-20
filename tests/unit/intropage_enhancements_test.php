@@ -40,6 +40,20 @@ describe('versioned dataset contract and transformations (#544, #546)', function
 			->and(intropage_dataset_is_fresh($env, 999))->toBeFalse();
 	});
 
+	it('averages measurements without treating missing samples as zero', function () {
+		$transform = ['aggregate' => ['op' => 'avg', 'field' => 'cpu']];
+		$missing   = [['cpu' => null], [], ['cpu' => 'U']];
+		$env       = intropage_dataset_envelope('devices', $missing);
+
+		expect(intropage_transform_dataset($env, $transform)['aggregate']['value'])->toBeNull();
+
+		$env['rows'][] = ['cpu' => '80'];
+		expect(intropage_transform_dataset($env, $transform)['aggregate']['value'])->toBe(80.0);
+
+		$env['rows'][] = ['cpu' => 0];
+		expect(intropage_transform_dataset($env, $transform)['aggregate']['value'])->toBe(40.0);
+	});
+
 	it('filters, sorts, limits, and aggregates datasets', function () {
 		$env = intropage_dataset_envelope('devices', [
 			['site' => 1, 'name' => 'sw1', 'cpu' => 20],

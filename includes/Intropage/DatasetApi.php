@@ -113,13 +113,17 @@ final class DatasetApi {
 			if ($op === 'count') {
 				$val = (float) count($rows);
 			} elseif ($field !== '') {
+				$count = 0;
+
 				foreach ($rows as $row) {
 					if (is_array($row) && isset($row[$field]) && is_numeric($row[$field])) {
 						$val += (float) $row[$field];
+						$count++;
 					}
 				}
-				if ($op === 'avg' && count($rows) > 0) {
-					$val /= count($rows);
+
+				if ($op === 'avg') {
+					$val = $count > 0 ? $val / $count : null;
 				}
 			}
 
