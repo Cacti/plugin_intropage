@@ -74,8 +74,30 @@ describe('versioned dataset contract and transformations (#544, #546)', function
 });
 
 describe('permission-scoped snapshot cache and query telemetry (#545, #547, #552)', function () {
+	it('uses the same cache key for reordered filters and separates sites', function () {
+		$key = intropage_scoped_cache_key('devices', 7, ['site' => 1, 'status' => 'up']);
+
+		expect(intropage_scoped_cache_key('devices', 7, ['status' => 'up', 'site' => 1]))->toBe($key)
+			->and(intropage_scoped_cache_key('devices', 7, ['status' => 'up', 'site' => 2]))->not->toBe($key);
+	});
+
+	it('evicts the oldest snapshot when a new site exceeds the cache capacity', function () {
+		$load = static fn (): array => [['count' => 1]];
+
+		for ($site = 1; $site <= 1024; $site++) {
+			intropage_scoped_cache_get('site_counts', 4, $load, 60, ['site' => $site], 3000);
+		}
+
+		expect(intropage_scoped_cache_get('site_counts', 4, $load, 60, ['site' => 1], 3001)['cache_hit'])->toBeTrue();
+
+		intropage_scoped_cache_get('site_counts', 4, $load, 60, ['site' => 1025], 3002);
+
+		expect(intropage_scoped_cache_get('site_counts', 4, $load, 60, ['site' => 2], 3003)['cache_hit'])->toBeTrue()
+			->and(intropage_scoped_cache_get('site_counts', 4, $load, 60, ['site' => 1], 3003)['cache_hit'])->toBeFalse();
+	});
+
 	it('isolates cached datasets by user_id and scope', function () {
-		$loads = 0;
+		$loads  = 0;
 		$loader = function () use (&$loads): array {
 			$loads++;
 
@@ -105,6 +127,21 @@ describe('permission-scoped snapshot cache and query telemetry (#545, #547, #552
 });
 
 describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', function () {
+	it('keeps valid panels when exporting and importing incomplete layouts', function () {
+		$json = intropage_export_dashboard_json([['position' => 0], ['panel_id' => 'info', 'instance_id' => 'left']]);
+		$data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+		expect(array_column($data['panels'], 'instance_id'))->toBe(['left']);
+
+		$data['panels'][] = ['panel_id' => 42];
+		$data['panels'][] = ['panel_id' => 'thold_events'];
+		$parsed           = intropage_import_dashboard_json(json_encode($data, JSON_THROW_ON_ERROR));
+
+		expect($parsed['ok'])->toBeTrue()
+			->and(array_column($parsed['dashboard']['panels'], 'panel_id'))->toBe(['info', 'thold_events'])
+			->and($parsed['dashboard']['panels'][1]['instance_id'])->toBe('inst_2');
+	});
+
 	it('round-trips versioned dashboard JSON and rejects malformed JSON safely', function () {
 		$json = intropage_export_dashboard_json([
 			['instance_id' => 'p1', 'panel_id' => 'info', 'options' => ['rows' => 5], 'position' => 0],
@@ -119,6 +156,7 @@ describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', functi
 			->and($parsed['dashboard']['variables'])->toBe(['site' => 2]);
 
 		mt_srand(20261226);
+
 		for ($i = 0; $i < 80; $i++) {
 			$fuzz = substr(str_shuffle('{"schema":1,"panels":[],abc123}'), 0, mt_rand(0, 32));
 			$res  = intropage_import_dashboard_json($fuzz);
@@ -129,11 +167,31 @@ describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', functi
 			'{"schema":1,"panels":[]}',
 			'{"schema":1,"panels":{"foo":{"panel_id":"info","instance_id":["bad"],"position":"bad"}}}',
 		];
+
 		foreach ($edgeCases as $edgeJson) {
 			$res = intropage_import_dashboard_json($edgeJson);
 			expect($res['ok'])->toBeTrue()
 				->and($res['dashboard']['layout'])->toBe('grid');
 		}
+	});
+
+	it('preserves a provider envelope and counts filtered rows without changing the cached snapshot', function () {
+		$rows     = [['site' => 1], ['site' => 1], ['site' => 2]];
+		$envelope = intropage_dataset_envelope('device_totals', $rows, ['source' => 'poller'], 30, 6000);
+		$provider = static fn (int $user_id, array $scope): array => $envelope;
+		intropage_dataset_provider_registry('device_totals', $provider, 120);
+
+		$result = intropage_query_dataset_provider('device_totals', 9, [], [
+			'filter'    => ['site' => 1],
+			'aggregate' => ['op' => 'count'],
+		], 6001);
+		$cached = intropage_query_dataset_provider('device_totals', 9, [], [], 6029);
+
+		expect(intropage_dataset_provider_registry()['device_totals']['ttl'])->toBe(120)
+			->and($result['envelope']['aggregate']['value'])->toBe(2.0)
+			->and($cached['cache_hit'])->toBeTrue()
+			->and($cached['envelope'])->toBe($envelope)
+			->and(intropage_query_dataset_provider('device_totals', 9, [], [], 6030)['cache_hit'])->toBeFalse();
 	});
 
 	it('registers and queries named dataset providers through scoped cache and transforms', function () {
