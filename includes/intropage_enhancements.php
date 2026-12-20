@@ -22,6 +22,10 @@
  +-------------------------------------------------------------------------+
 */
 
+require_once __DIR__ . '/Intropage/DatasetApi.php';
+
+use Cacti\Plugin\Intropage\DatasetApi;
+
 /**
  * Builds a versioned Intropage dataset envelope (#544).
  *
@@ -34,14 +38,7 @@
  * @return array{schema:int, provider:string, generated_at:int, ttl:int, meta:array<string, mixed>, rows:array<int, mixed>}
  */
 function intropage_dataset_envelope(string $provider, array $rows, array $meta = array(), int $ttl = 60, ?int $now = null): array {
-	return array(
-		'schema'       => 1,
-		'provider'     => $provider,
-		'generated_at' => $now ?? time(),
-		'ttl'          => max(1, $ttl),
-		'meta'         => $meta,
-		'rows'         => array_values($rows),
-	);
+	return DatasetApi::envelope($provider, $rows, $meta, $ttl, $now);
 }
 
 /**
@@ -53,11 +50,7 @@ function intropage_dataset_envelope(string $provider, array $rows, array $meta =
  * @return bool
  */
 function intropage_dataset_is_fresh(array $envelope, ?int $now = null): bool {
-	$ts        = $now ?? time();
-	$generated = (int) ($envelope['generated_at'] ?? 0);
-	$ttl       = max(1, (int) ($envelope['ttl'] ?? 60));
-
-	return $ts >= $generated && ($ts - $generated) < $ttl;
+	return DatasetApi::isFresh($envelope, $now);
 }
 
 /**
@@ -70,59 +63,7 @@ function intropage_dataset_is_fresh(array $envelope, ?int $now = null): bool {
  * @return array<string, mixed>
  */
 function intropage_transform_dataset(array $envelope, array $transforms): array {
-	$rows = is_array($envelope['rows'] ?? null) ? $envelope['rows'] : array();
-
-	if (isset($transforms['filter']) && is_array($transforms['filter'])) {
-		foreach ($transforms['filter'] as $field => $expected) {
-			$rows = array_values(array_filter($rows, function ($row) use ($field, $expected): bool {
-				return is_array($row) && ($row[$field] ?? null) === $expected;
-			}));
-		}
-	}
-
-	if (isset($transforms['sort']) && is_array($transforms['sort'])) {
-		$field = (string) ($transforms['sort']['field'] ?? '');
-		$dir   = strtolower((string) ($transforms['sort']['direction'] ?? 'asc')) === 'desc' ? -1 : 1;
-
-		if ($field !== '') {
-			usort($rows, function ($a, $b) use ($field, $dir): int {
-				$va = is_array($a) ? ($a[$field] ?? null) : null;
-				$vb = is_array($b) ? ($b[$field] ?? null) : null;
-
-				return ($va <=> $vb) * $dir;
-			});
-		}
-	}
-
-	if (isset($transforms['limit'])) {
-		$limit = max(0, (int) $transforms['limit']);
-		$rows  = array_slice($rows, 0, $limit);
-	}
-
-	if (isset($transforms['aggregate']) && is_array($transforms['aggregate'])) {
-		$op    = (string) ($transforms['aggregate']['op'] ?? 'count');
-		$field = (string) ($transforms['aggregate']['field'] ?? '');
-		$val   = 0.0;
-
-		if ($op === 'count') {
-			$val = (float) count($rows);
-		} elseif ($field !== '') {
-			foreach ($rows as $row) {
-				if (is_array($row) && isset($row[$field]) && is_numeric($row[$field])) {
-					$val += (float) $row[$field];
-				}
-			}
-			if ($op === 'avg' && count($rows) > 0) {
-				$val /= count($rows);
-			}
-		}
-
-		$envelope['aggregate'] = array('op' => $op, 'field' => $field, 'value' => $val);
-	}
-
-	$envelope['rows'] = $rows;
-
-	return $envelope;
+	return DatasetApi::transform($envelope, $transforms);
 }
 
 /**
@@ -135,9 +76,7 @@ function intropage_transform_dataset(array $envelope, array $transforms): array 
  * @return string
  */
 function intropage_scoped_cache_key(string $dataset_id, int $user_id, array $scope = array()): string {
-	ksort($scope);
-
-	return $dataset_id . ':u' . $user_id . ':' . hash('sha256', (string) json_encode($scope));
+	return DatasetApi::scopedCacheKey($dataset_id, $user_id, $scope);
 }
 
 /**
@@ -153,30 +92,7 @@ function intropage_scoped_cache_key(string $dataset_id, int $user_id, array $sco
  * @return array{envelope:array<string, mixed>, cache_hit:bool, duration_ms:float}
  */
 function intropage_scoped_cache_get(string $dataset_id, int $user_id, callable $loader, int $ttl = 60, array $scope = array(), ?int $now = null): array {
-	static $cache = array();
-
-	$ts  = $now ?? time();
-	$key = intropage_scoped_cache_key($dataset_id, $user_id, $scope);
-
-	if (isset($cache[$key]) && intropage_dataset_is_fresh($cache[$key], $ts)) {
-		return array('envelope' => $cache[$key], 'cache_hit' => true, 'duration_ms' => 0.0);
-	}
-
-	if (count($cache) >= 1024) {
-		array_shift($cache);
-	}
-
-	$t0  = microtime(true);
-	$raw = $loader();
-	$ms  = round((microtime(true) - $t0) * 1000, 3);
-
-	$envelope = (is_array($raw) && isset($raw['schema'], $raw['rows']))
-		? $raw
-		: intropage_dataset_envelope($dataset_id, is_array($raw) ? $raw : array(), $scope, $ttl, $ts);
-
-	$cache[$key] = $envelope;
-
-	return array('envelope' => $envelope, 'cache_hit' => false, 'duration_ms' => $ms);
+	return DatasetApi::scopedCacheGet($dataset_id, $user_id, $loader, $ttl, $scope, $now);
 }
 
 /**
@@ -190,29 +106,7 @@ function intropage_scoped_cache_get(string $dataset_id, int $user_id, callable $
  * @return array<string, array{runs:int, total_ms:float, max_ms:float, queries:int}>
  */
 function intropage_record_panel_timing(string $panel_id, float $duration_ms, int $query_count = 0, bool $reset = false): array {
-	static $timings = array();
-
-	if ($reset) {
-		$timings = array();
-
-		return $timings;
-	}
-
-	if ($panel_id === '') {
-		return $timings;
-	}
-
-	if (!isset($timings[$panel_id])) {
-		$timings[$panel_id] = array('runs' => 0, 'total_ms' => 0.0, 'max_ms' => 0.0, 'queries' => 0);
-	}
-
-	$ms = max(0.0, $duration_ms);
-	$timings[$panel_id]['runs']++;
-	$timings[$panel_id]['total_ms'] += $ms;
-	$timings[$panel_id]['max_ms']    = max($timings[$panel_id]['max_ms'], $ms);
-	$timings[$panel_id]['queries']  += max(0, $query_count);
-
-	return $timings;
+	return DatasetApi::recordTiming($panel_id, $duration_ms, $query_count, $reset);
 }
 
 /**
@@ -223,18 +117,7 @@ function intropage_record_panel_timing(string $panel_id, float $duration_ms, int
  * @return array{panels:array<string, mixed>, slow:array<int, string>}
  */
 function intropage_panel_timing_stats(float $slow_threshold_ms = 250.0): array {
-	$all  = intropage_record_panel_timing('', 0.0, 0, false);
-	$slow = array();
-
-	unset($all['']);
-
-	foreach ($all as $panel_id => $stat) {
-		if ($stat['max_ms'] >= $slow_threshold_ms) {
-			$slow[] = $panel_id;
-		}
-	}
-
-	return array('panels' => $all, 'slow' => $slow);
+	return DatasetApi::timingStats($slow_threshold_ms);
 }
 
 /**
@@ -248,27 +131,7 @@ function intropage_panel_timing_stats(float $slow_threshold_ms = 250.0): array {
  * @return string JSON document.
  */
 function intropage_export_dashboard_json(array $panels, array $variables = array(), string $layout = 'grid'): string {
-	$mode = in_array($layout, array('grid', 'compact'), true) ? $layout : 'grid';
-	$norm = array();
-
-	foreach ($panels as $idx => $p) {
-		if (!is_array($p) || empty($p['panel_id'])) {
-			continue;
-		}
-		$norm[] = array(
-			'instance_id' => (string) ($p['instance_id'] ?? ('inst_' . ($idx + 1))),
-			'panel_id'    => (string) $p['panel_id'],
-			'options'     => is_array($p['options'] ?? null) ? $p['options'] : array(),
-			'position'    => (int) ($p['position'] ?? $idx),
-		);
-	}
-
-	return (string) json_encode(array(
-		'schema'    => 1,
-		'layout'    => $mode,
-		'variables' => $variables,
-		'panels'    => $norm,
-	));
+	return DatasetApi::exportDashboardJson($panels, $variables, $layout);
 }
 
 /**
@@ -279,46 +142,7 @@ function intropage_export_dashboard_json(array $panels, array $variables = array
  * @return array{ok:bool, error:string, dashboard:array<string, mixed>|null}
  */
 function intropage_import_dashboard_json(string $json): array {
-	$data = json_decode($json, true);
-
-	if (!is_array($data) || ($data['schema'] ?? null) !== 1 || !is_array($data['panels'] ?? null)) {
-		return array('ok' => false, 'error' => 'Invalid dashboard JSON schema', 'dashboard' => null);
-	}
-
-	$raw_layout = $data['layout'] ?? 'grid';
-	$layout     = in_array($raw_layout, array('grid', 'compact'), true) ? $raw_layout : 'grid';
-	$panels     = array();
-	$pos        = 0;
-
-	foreach ($data['panels'] as $p) {
-		if (!is_array($p) || empty($p['panel_id']) || !is_string($p['panel_id'])) {
-			continue;
-		}
-		$instance_id = (isset($p['instance_id']) && is_string($p['instance_id']) && $p['instance_id'] !== '')
-			? $p['instance_id']
-			: ('inst_' . ($pos + 1));
-		$position    = (isset($p['position']) && is_numeric($p['position']))
-			? (int) $p['position']
-			: $pos;
-		$panels[]    = array(
-			'instance_id' => $instance_id,
-			'panel_id'    => $p['panel_id'],
-			'options'     => is_array($p['options'] ?? null) ? $p['options'] : array(),
-			'position'    => $position,
-		);
-		$pos++;
-	}
-
-	return array(
-		'ok'        => true,
-		'error'     => '',
-		'dashboard' => array(
-			'schema'    => 1,
-			'layout'    => $layout,
-			'variables' => is_array($data['variables'] ?? null) ? $data['variables'] : array(),
-			'panels'    => $panels,
-		),
-	);
+	return DatasetApi::importDashboardJson($json);
 }
 
 /**
@@ -332,31 +156,7 @@ function intropage_import_dashboard_json(string $json): array {
  * @return array<int, array<string, mixed>> Sorted ascending by 'ts'.
  */
 function intropage_merge_timeline_overlays(array $availability, array $thold_events = array(), array $stream_rows = array()): array {
-	$timeline = array();
-
-	foreach ($availability as $row) {
-		if (is_array($row) && isset($row['ts'])) {
-			$timeline[] = array('ts' => (int) $row['ts'], 'source' => 'availability', 'data' => $row);
-		}
-	}
-
-	foreach ($thold_events as $row) {
-		if (is_array($row) && isset($row['ts'])) {
-			$timeline[] = array('ts' => (int) $row['ts'], 'source' => 'thold', 'data' => $row);
-		}
-	}
-
-	foreach ($stream_rows as $row) {
-		if (is_array($row) && isset($row['ts'])) {
-			$timeline[] = array('ts' => (int) $row['ts'], 'source' => 'stream', 'data' => $row);
-		}
-	}
-
-	usort($timeline, function (array $a, array $b): int {
-		return $a['ts'] <=> $b['ts'];
-	});
-
-	return $timeline;
+	return DatasetApi::mergeTimelineOverlays($availability, $thold_events, $stream_rows);
 }
 
 /**
@@ -369,16 +169,7 @@ function intropage_merge_timeline_overlays(array $availability, array $thold_eve
  * @return array<string, array{handler:callable, ttl:int}>
  */
 function intropage_dataset_provider_registry(string $provider_id = '', ?callable $handler = null, int $ttl = 60): array {
-	static $registry = array();
-
-	if ($provider_id !== '' && $handler !== null) {
-		$registry[$provider_id] = array(
-			'handler' => $handler,
-			'ttl'     => max(1, $ttl),
-		);
-	}
-
-	return $registry;
+	return DatasetApi::providerRegistry($provider_id, $handler, $ttl);
 }
 
 /**
@@ -391,7 +182,7 @@ function intropage_dataset_provider_registry(string $provider_id = '', ?callable
  * @return void
  */
 function intropage_register_dataset_provider(string $provider_id, callable $handler, int $ttl = 60): void {
-	intropage_dataset_provider_registry($provider_id, $handler, $ttl);
+	DatasetApi::registerProvider($provider_id, $handler, $ttl);
 }
 
 /**
@@ -407,25 +198,5 @@ function intropage_register_dataset_provider(string $provider_id, callable $hand
  * @return array{ok:bool, error:string, envelope:array<string, mixed>|null, cache_hit:bool}
  */
 function intropage_query_dataset_provider(string $provider_id, int $user_id, array $scope = array(), array $transforms = array(), ?int $now = null): array {
-	$registry = intropage_dataset_provider_registry();
-
-	if (!isset($registry[$provider_id])) {
-		return array('ok' => false, 'error' => 'unknown_provider', 'envelope' => null, 'cache_hit' => false);
-	}
-
-	$entry  = $registry[$provider_id];
-	$result = intropage_scoped_cache_get(
-		$provider_id,
-		$user_id,
-		fn (): array => ($entry['handler'])($user_id, $scope),
-		$entry['ttl'],
-		$scope,
-		$now
-	);
-
-	$envelope = !empty($transforms)
-		? intropage_transform_dataset($result['envelope'], $transforms)
-		: $result['envelope'];
-
-	return array('ok' => true, 'error' => '', 'envelope' => $envelope, 'cache_hit' => $result['cache_hit']);
+	return DatasetApi::queryProvider($provider_id, $user_id, $scope, $transforms, $now);
 }

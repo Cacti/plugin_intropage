@@ -22,6 +22,8 @@
  +-------------------------------------------------------------------------+
 */
 
+use Cacti\Plugin\Intropage\DatasetApi;
+
 beforeAll(function () {
 	require_once __DIR__ . '/../../includes/intropage_enhancements.php';
 });
@@ -136,5 +138,48 @@ describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', functi
 		expect($res['ok'])->toBeTrue()
 			->and($res['envelope']['rows'])->toHaveCount(1)
 			->and($res['envelope']['rows'][0]['site'])->toBe(3);
+	});
+});
+
+describe('namespaced Cacti\\Plugin\\Intropage\\DatasetApi', function () {
+	it('provides the namespaced DatasetApi static methods', function () {
+		$env = DatasetApi::envelope('ns_avail', [['host' => 'r1', 'cpu' => 50]], ['site' => 2], 60, 3000);
+		expect($env['schema'])->toBe(1)
+			->and(DatasetApi::isFresh($env, 3059))->toBeTrue()
+			->and(DatasetApi::isFresh($env, 3060))->toBeFalse();
+
+		$transformed = DatasetApi::transform($env, ['aggregate' => ['op' => 'sum', 'field' => 'cpu']]);
+		expect($transformed['aggregate']['value'])->toBe(50.0);
+
+		$key1 = DatasetApi::scopedCacheKey('ns_avail', 1, ['b' => 2, 'a' => 1]);
+		$key2 = DatasetApi::scopedCacheKey('ns_avail', 1, ['a' => 1, 'b' => 2]);
+		expect($key1)->toBe($key2);
+
+		$cached = DatasetApi::scopedCacheGet('ns_avail', 1, fn (): array => [['host' => 'r1']], 60, ['a' => 1], 3000);
+		$hit    = DatasetApi::scopedCacheGet('ns_avail', 1, fn (): array => [['host' => 'r2']], 60, ['a' => 1], 3010);
+		expect($cached['cache_hit'])->toBeFalse()
+			->and($hit['cache_hit'])->toBeTrue();
+
+		DatasetApi::recordTiming('', 0.0, 0, true);
+		DatasetApi::recordTiming('ns_panel', 300.0, 4);
+		$stats = DatasetApi::timingStats(250.0);
+		expect($stats['slow'])->toBe(['ns_panel']);
+
+		$json     = DatasetApi::exportDashboardJson([['panel_id' => 'info', 'instance_id' => 'ns1', 'position' => 0]], ['site' => 2], 'compact');
+		$imported = DatasetApi::importDashboardJson($json);
+		expect($imported['ok'])->toBeTrue()
+			->and($imported['dashboard']['layout'])->toBe('compact');
+
+		$timeline = DatasetApi::mergeTimelineOverlays(
+			[['ts' => 200, 'up' => 1]],
+			[['ts' => 100, 'event' => 'breach']],
+			[['ts' => 150, 'sender' => 's1']]
+		);
+		expect(array_column($timeline, 'source'))->toBe(['thold', 'stream', 'availability']);
+
+		DatasetApi::registerProvider('ns_provider', fn (int $uid, array $scope): array => [['uid' => $uid, 'scope' => $scope]], 60);
+		$queried = DatasetApi::queryProvider('ns_provider', 9, ['site_id' => 7], [], 4000);
+		expect($queried['ok'])->toBeTrue()
+			->and($queried['envelope']['rows'][0]['uid'])->toBe(9);
 	});
 });
