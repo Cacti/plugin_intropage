@@ -24,6 +24,9 @@
 // display/hide detail
 var intropage_cards_adapter = null;
 
+// page-level state shared by the functions below; declared so they are not created as implicit globals
+var callbackPage, redirectPage, refresh;
+
 $(function() {
 	$('.grid_item').css('background-color', $('body').css('background-color'));
 
@@ -80,8 +83,8 @@ function resizeGraphsPanel() {
 		var graphWidth = $(this).width();
 		var panel      = $(this).closest('.grid_item');
 		var panelWidth = panel.width();
-		var quarter    = parseInt(($('#main').width() / 4) - 10);
-		var third      = parseInt(($('#main').width() / 3) - 10);
+		var quarter    = Number.parseInt(($('#main').width() / 4) - 10);
+		var third      = Number.parseInt(($('#main').width() / 3) - 10);
 
 		//console.log('Graph:'+graphWidth+', Panel:'+panelWidth+', Quarter:'+quarter+', Third:'+third);
 		if (graphWidth > panelWidth) {
@@ -608,7 +611,7 @@ function intropage_reposition_dropdown() {
 	var overflow = right - (intropage_dropdown_origin + document.documentElement.clientWidth);
 
 	if (overflow > 0) {
-		var left = parseFloat($dropdown.css('left')) || 0;
+		var left = Number.parseFloat($dropdown.css('left')) || 0;
 		$dropdown.css('left', Math.max(0, left - overflow - 8) + 'px');
 	}
 }
@@ -1063,9 +1066,9 @@ function intropage_resize_card(card, dir) {
 		return null;
 	}
 
-	var height = parseInt(parts[1], 10);
+	var height = Number.parseInt(parts[1], 10);
 	var width  = parts[2];
-	var max    = parseInt($card.attr('data-height-max') || '3', 10);
+	var max    = Number.parseInt($card.attr('data-height-max') || '3', 10);
 
 	if (dir === 'grow' && height < max) {
 		height++;
@@ -1430,15 +1433,15 @@ function intropage_start_edge_resize(handle, event) {
 	var tracks  = style.gridTemplateColumns.split(' ').filter(function(track) { return track !== ''; });
 	var rect    = $card[0].getBoundingClientRect();
 	var axis    = $(handle).attr('data-axis');
-	var from    = { rows: parseInt(parts[1], 10), span: parts[2] };
+	var from    = { rows: Number.parseInt(parts[1], 10), span: parts[2] };
 	var metrics = {
 		left: rect.left,
 		top: rect.top,
 		columns: tracks.length,
-		track: parseFloat(tracks[0]) || rect.width,
-		gap: parseFloat(style.columnGap) || 0,
+		track: Number.parseFloat(tracks[0]) || rect.width,
+		gap: Number.parseFloat(style.columnGap) || 0,
 		rowUnit: rect.height / from.rows,
-		maxRows: parseInt($card.attr('data-height-max') || '3', 10)
+		maxRows: Number.parseInt($card.attr('data-height-max') || '3', 10)
 	};
 
 	// Below three columns (narrow screens) every width spans the whole row.
