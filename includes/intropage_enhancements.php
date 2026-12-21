@@ -80,7 +80,7 @@ function intropage_scoped_cache_key(string $dataset_id, int $user_id, array $sco
 }
 
 /**
- * Fetches or computes a permission-scoped dataset through a bounded TTL cache.
+ * Fetches or computes a permission-scoped dataset through a bounded per-request memoisation cache (static array, one request only).
  *
  * @param string               $dataset_id Dataset identifier.
  * @param int                  $user_id    Cacti user id.
@@ -96,7 +96,7 @@ function intropage_scoped_cache_get(string $dataset_id, int $user_id, callable $
 }
 
 /**
- * Records per-panel execution duration and query count (#552).
+ * Records per-panel execution duration and query count (#552), kept in memory for the current request only.
  *
  * @param string $panel_id    Panel identifier.
  * @param float  $duration_ms Execution time in milliseconds.

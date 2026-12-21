@@ -28,6 +28,18 @@ namespace Cacti\Plugin\Intropage;
  * Namespaced Intropage dataset, cache, timing, timeline, and dashboard JSON API.
  */
 final class DatasetApi {
+	/** Largest dashboard JSON document importDashboardJson() reads, in bytes. */
+	private const IMPORT_MAX_BYTES = 262144;
+
+	/** Deepest nesting importDashboardJson() decodes. */
+	private const IMPORT_MAX_DEPTH = 8;
+
+	/** Most panels an imported dashboard may hold. */
+	private const IMPORT_MAX_PANELS = 200;
+
+	/** Most variables, or options of one panel, an imported dashboard may hold. */
+	private const IMPORT_MAX_ENTRIES = 100;
+
 	/**
 	 * Builds a versioned Intropage dataset envelope (#544).
 	 *
@@ -151,7 +163,10 @@ final class DatasetApi {
 	}
 
 	/**
-	 * Fetches or computes a permission-scoped dataset through a bounded TTL cache.
+	 * Fetches or computes a permission-scoped dataset through a bounded per-request memoisation cache.
+	 *
+	 * The cache is a static array, so it lives for one PHP request only; the TTL
+	 * decides whether an entry is reused within that request, not across requests.
 	 *
 	 * @param string               $dataset_id Dataset identifier.
 	 * @param int                  $user_id    Cacti user id.
@@ -190,7 +205,7 @@ final class DatasetApi {
 	}
 
 	/**
-	 * Records per-panel execution duration and query count (#552).
+	 * Records per-panel execution duration and query count (#552), kept in memory for the current request only.
 	 *
 	 * @param string $panel_id    Panel identifier.
 	 * @param float  $duration_ms Execution time in milliseconds.
@@ -256,6 +271,8 @@ final class DatasetApi {
 	 * @param string                           $layout    Layout mode ('grid' or 'compact').
 	 *
 	 * @return string JSON document.
+	 *
+	 * @throws \JsonException When the dashboard cannot be encoded as JSON.
 	 */
 	public static function exportDashboardJson(array $panels, array $variables = [], string $layout = 'grid'): string {
 		$mode = in_array($layout, ['grid', 'compact'], true) ? $layout : 'grid';
@@ -273,12 +290,12 @@ final class DatasetApi {
 			];
 		}
 
-		return (string) json_encode([
+		return json_encode([
 			'schema'    => 1,
 			'layout'    => $mode,
 			'variables' => $variables,
 			'panels'    => $norm,
-		]);
+		], JSON_THROW_ON_ERROR);
 	}
 
 	/**
@@ -289,10 +306,19 @@ final class DatasetApi {
 	 * @return array{ok:bool, error:string, dashboard:array<string, mixed>|null}
 	 */
 	public static function importDashboardJson(string $json): array {
-		$data = json_decode($json, true);
+		if (strlen($json) > self::IMPORT_MAX_BYTES) {
+			return ['ok' => false, 'error' => 'Dashboard JSON is too large', 'dashboard' => null];
+		}
+
+		$data = json_decode($json, true, self::IMPORT_MAX_DEPTH);
 
 		if (!is_array($data) || ($data['schema'] ?? null) !== 1 || !is_array($data['panels'] ?? null)) {
 			return ['ok' => false, 'error' => 'Invalid dashboard JSON schema', 'dashboard' => null];
+		}
+
+		if (count($data['panels']) > self::IMPORT_MAX_PANELS
+			|| (is_array($data['variables'] ?? null) && count($data['variables']) > self::IMPORT_MAX_ENTRIES)) {
+			return ['ok' => false, 'error' => 'Dashboard JSON has too many panels or variables', 'dashboard' => null];
 		}
 
 		$raw_layout = $data['layout'] ?? 'grid';
@@ -304,6 +330,10 @@ final class DatasetApi {
 			if (!is_array($p) || empty($p['panel_id']) || !is_string($p['panel_id'])) {
 				continue;
 			}
+			if (is_array($p['options'] ?? null) && count($p['options']) > self::IMPORT_MAX_ENTRIES) {
+				return ['ok' => false, 'error' => 'Dashboard JSON has too many panel options', 'dashboard' => null];
+			}
+
 			$instance_id = (isset($p['instance_id']) && is_string($p['instance_id']) && $p['instance_id'] !== '')
 				? $p['instance_id']
 				: ('inst_' . ($pos + 1));

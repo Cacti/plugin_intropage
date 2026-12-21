@@ -155,13 +155,20 @@ describe('versioned dashboard JSON and fuzzed inputs (#549, #550, #508)', functi
 			->and($parsed['dashboard']['panels'])->toHaveCount(2)
 			->and($parsed['dashboard']['variables'])->toBe(['site' => 2]);
 
-		mt_srand(20261226);
+		$fuzzInputs = ['', '{', '}', '{"schema":1', '{"schema":1,"panels":[', 'schema":1,"panels":[]}', '[1,2,3]', '"abc123"', '{"panels":[],abc123}', '{"schema":1,"panels":[],abc123}'];
 
-		for ($i = 0; $i < 80; $i++) {
-			$fuzz = substr(str_shuffle('{"schema":1,"panels":[],abc123}'), 0, mt_rand(0, 32));
-			$res  = intropage_import_dashboard_json($fuzz);
+		foreach ($fuzzInputs as $fuzz) {
+			$res = intropage_import_dashboard_json($fuzz);
 			expect($res)->toHaveKeys(['ok', 'error', 'dashboard']);
 		}
+
+		$deep = str_repeat('[', 20) . str_repeat(']', 20);
+		expect(intropage_import_dashboard_json('{"schema":1,"panels":[],"variables":{"a":' . $deep . '}}')['ok'])->toBeFalse();
+		expect(intropage_import_dashboard_json(json_encode(['schema' => 1, 'panels' => array_fill(0, 201, ['panel_id' => 'info'])], JSON_THROW_ON_ERROR))['ok'])->toBeFalse();
+		expect(intropage_import_dashboard_json(json_encode(['schema' => 1, 'panels' => [], 'variables' => array_fill(0, 101, 1)], JSON_THROW_ON_ERROR))['ok'])->toBeFalse();
+		expect(intropage_import_dashboard_json(json_encode(['schema' => 1, 'panels' => [['panel_id' => 'info', 'options' => array_fill(0, 101, 1)]]], JSON_THROW_ON_ERROR))['ok'])->toBeFalse();
+		expect(intropage_import_dashboard_json('{"schema":1,"panels":[],"pad":"' . str_repeat('a', 262144) . '"}')['ok'])->toBeFalse();
+		expect(fn () => intropage_export_dashboard_json([['panel_id' => 'info', 'options' => ['bad' => "\xff"]]]))->toThrow(JsonException::class);
 
 		$edgeCases = [
 			'{"schema":1,"panels":[]}',
