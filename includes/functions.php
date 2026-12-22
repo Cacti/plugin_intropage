@@ -33,6 +33,9 @@ include_once(__DIR__ . '/registration.php');
 // Dashboard filters (Site multi-select) passed to registered panels
 include_once(__DIR__ . '/filters.php');
 
+// Dataset contract, permission-scoped cache, timing telemetry, and dashboard JSON helpers
+include_once(__DIR__ . '/intropage_enhancements.php');
+
 if (isset($run_from_poller)) {
 	$_SESSION['sess_user_id'] = 0;
 }
