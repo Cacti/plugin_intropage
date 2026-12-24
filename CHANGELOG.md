@@ -4,6 +4,7 @@
 
 * issue#560: Send the dashboard add and remove redirects as plain URLs, show the non-shared dashboard message at error level and the custom timespan message at warning level, and use Cacti's message level values in the unit test bootstrap
 * issue#568: Average only numeric dataset values and leave the average unset when there are no measurements
+* issue#569: Keep the dashboard, date and upgrade tests independent of Pest execution order
 
 --- 5.1 ---
 
