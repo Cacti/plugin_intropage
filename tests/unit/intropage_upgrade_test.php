@@ -17,6 +17,7 @@
  */
 
 require_once __DIR__ . '/../../setup.php';
+require_once __DIR__ . '/../../includes/database.php';
 
 function intropage_upgrade_fixture(): string {
 	$base   = sys_get_temp_dir() . '/intropage-upgrade-' . uniqid();
