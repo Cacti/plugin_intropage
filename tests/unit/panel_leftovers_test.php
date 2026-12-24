@@ -22,6 +22,7 @@ require_once __DIR__ . '/../../panellib/system.php';
 require_once __DIR__ . '/../../panellib/poller.php';
 require_once __DIR__ . '/../../panellib/alert.php';
 require_once __DIR__ . '/../../panellib/analyze.php';
+require_once __DIR__ . '/../support/date_constants.php';
 require_once __DIR__ . '/../../panellib/top5.php';
 require_once __DIR__ . '/../../panellib/busiest.php';
 

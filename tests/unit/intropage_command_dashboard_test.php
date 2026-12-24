@@ -70,7 +70,9 @@ afterEach(function () {
 });
 
 it('adds a Network Command dashboard with the allowed panels in preset order', function () {
-	$_SESSION['sess_user_id'] = 301;
+	// is_panel_allowed() caches permissions by user for the life of this worker.
+	$user_id                  = 73001;
+	$_SESSION['sess_user_id'] = $user_id;
 
 	$allowed = array_diff(command_preset_panels(), ['command_collectors']);
 
@@ -81,10 +83,10 @@ it('adds a Network Command dashboard with the allowed panels in preset order', f
 	$dashboard = array_values(array_filter($GLOBALS['__test_db_calls'], fn ($call) => strpos($call['sql'], 'INSERT INTO plugin_intropage_dashboard') !== false));
 
 	expect($dashboard)->toHaveCount(1)
-		->and($dashboard[0]['params'])->toBe([301, 3, 'Network Command'])
+		->and($dashboard[0]['params'])->toBe([$user_id, 3, 'Network Command'])
 		->and(array_column(array_column($GLOBALS['__test_saves'], 'row'), 'panel_id'))->toBe(array_values($allowed))
 		->and(array_column(command_dashboard_inserts(), 'params'))->toBe([
-			[40, 301, 3, 7, null, 40], [40, 301, 3, 6, null, 40], [40, 301, 3, 5, null, 40], [40, 301, 3, 4, null, 40], [40, 301, 3, 3, null, 40], [40, 301, 3, 2, null, 40],
+			[40, $user_id, 3, 7, null, 40], [40, $user_id, 3, 6, null, 40], [40, $user_id, 3, 5, null, 40], [40, $user_id, 3, 4, null, 40], [40, $user_id, 3, 3, null, 40], [40, $user_id, 3, 2, null, 40],
 		]);
 
 	// each panel is filled at once rather than at the next poll

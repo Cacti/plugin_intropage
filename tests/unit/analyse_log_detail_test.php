@@ -9,23 +9,7 @@
 
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../panellib/analyze.php';
-
-/* Date format constants from Cacti's include/global_constants.php. */
-foreach ([
-	'GD_MO_D_Y'  => 0,
-	'GD_MN_D_Y'  => 1,
-	'GD_D_MO_Y'  => 2,
-	'GD_D_MN_Y'  => 3,
-	'GD_Y_MO_D'  => 4,
-	'GD_Y_MN_D'  => 5,
-	'GDC_HYPHEN' => 0,
-	'GDC_SLASH'  => 1,
-	'GDC_DOT'    => 2,
-] as $intropage_test_name => $intropage_test_value) {
-	if (!defined($intropage_test_name)) {
-		define($intropage_test_name, $intropage_test_value);
-	}
-}
+require_once __DIR__ . '/../support/date_constants.php';
 
 describe('analyse_log_detail', function () {
 	beforeEach(function () {
