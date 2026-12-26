@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
 "POT-Creation-Date: 2024-04-20 13:36-0400\n"
-"PO-Revision-Date: 2026-10-27 12:18+0000\n"
+"PO-Revision-Date: 2026-12-26 12:11+0000\n"
 "Last-Translator: Daniel Nylander <daniel@danielnylander.se>\n"
 "Language-Team: Swedish <https://translate.cacti.net/projects/cacti/intropage/"
 "sv/>\n"
@@ -191,7 +191,9 @@ msgstr "Lägg till valfri Cacti-graf, använd ikonen"
 
 #: display.php:468
 msgid "You can create own panels. More info in file <cacti_install_dir>/plugins/intropage/panellib/README.md"
-msgstr "Du kan skapa egna paneler. Mer information finns i filen <cacti_install_dir>/plugins/intropage/panellib/README.md"
+msgstr ""
+"Du kan skapa egna paneler. Mer information finns i filen <cacti_install_dir>/"
+"insticksmoduler/intropage/panellib/README.md"
 
 #: display.php:473
 msgid "You can share dashboards to other users:"
@@ -323,7 +325,7 @@ msgstr " [ Uppdateringar i %s ]"
 #: include/functions.php:819
 #, php-format
 msgid "%s Sec"
-msgstr "%s sekunder"
+msgstr "%s sek"
 
 #: include/functions.php:819
 #, php-format
@@ -1042,7 +1044,7 @@ msgstr "Status"
 #: panellib/misc.php:430 panellib/misc.php:517 panellib/misc.php:596
 #: panellib/system.php:551 panellib/top5.php:387 panellib/top5.php:719
 msgid "Failed"
-msgstr "MISSLYCKADES"
+msgstr "Misslyckades"
 
 #: panellib/analyze.php:174 panellib/analyze.php:1287
 msgid "Success - Login"
