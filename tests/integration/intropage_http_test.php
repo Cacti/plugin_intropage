@@ -1657,6 +1657,26 @@ describe('network command', function () {
 			->and($client->get("action=reload&header=false&panel_id=$map")['body'])->toContain('Site Map');
 	});
 
+	it('adds and removes a dashboard from the console page', function () {
+		$client = intropage_e2e_client('e2e_console');
+		$user   = intropage_e2e_user_id('e2e_console');
+		$shown  = fn (array $page, int $dashboard): bool => $page['status'] === 200
+			&& str_contains($page['body'], "var dashboard_id = $dashboard;")
+			// printed after the hook, so the whole console page arrived
+			&& str_contains($page['body'], 'function resizeWindow');
+
+		intropage_e2e_reset('e2e_console');
+		intropage_e2e_set_permissions('e2e_console', ['command_availability']);
+		$client->get('header=false&dashboard_id=1', '/index.php');
+
+		$added   = $client->post('/index.php', ['intropage_action' => 'addcommand_1', 'header' => 'false', 'dashboard_id' => 1]);
+		$removed = $client->post('/index.php', ['intropage_action' => 'removepage_2', 'header' => 'false', 'dashboard_id' => 2]);
+
+		expect($shown($added, 2))->toBeTrue('the new dashboard is not shown')
+			->and($shown($removed, 1))->toBeTrue('the first dashboard is not shown after the removal')
+			->and((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard WHERE user_id = ?', [$user]))->toBe(1);
+	});
+
 	it('records the command trends when the poller runs', function () {
 		$user = intropage_e2e_user_id('e2e_viewer');
 
