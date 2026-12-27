@@ -15,6 +15,8 @@
  * as '&', not as '&amp;'.
  */
 
+require_once __DIR__ . '/../../includes/functions.php';
+
 const INTROPAGE_REDIRECT_PAGE = '/cacti&site=1/plugins/intropage/intropage.php';
 
 function intropage_redirect_location(string $action): string {
@@ -109,5 +111,51 @@ describe('the dashboard redirect', function () {
 	it('sends the page and the new dashboard as a URL after a shared dashboard is used', function () {
 		expect(intropage_redirect_location('useshared_2_60'))
 			->toBe(INTROPAGE_REDIRECT_PAGE . '?header=false&dashboard_id=1');
+	});
+});
+
+describe('a dashboard action on the console page', function () {
+	beforeEach(function () {
+		// Cacti's index.php sets no redirect page and has already printed output.
+		$GLOBALS['redirectPage']    = null;
+		$GLOBALS['__test_messages'] = [];
+		$GLOBALS['__test_db_calls'] = [];
+		$_SESSION['sess_user_id']   = 51;
+		$_SESSION['dashboard_id']   = 2;
+	});
+
+	afterEach(function () {
+		unset($GLOBALS['redirectPage'], $GLOBALS['__test_request'], $GLOBALS['__test_query'], $GLOBALS['__test_messages'], $_SESSION['dashboard_id']);
+	});
+
+	it('selects the dashboard to draw and returns', function (string $action, string $message) {
+		$GLOBALS['__test_request'] = ['intropage_action' => $action, 'dashboard_id' => 2];
+		$GLOBALS['__test_query']   = function ($kind, $sql, $params) {
+			return $kind === 'cell' ? '1' : ($kind === 'row' ? ['name' => 'Shared', 'user_id' => 60] : []);
+		};
+
+		intropage_actions();
+
+		expect($GLOBALS['__test_request']['dashboard_id'])->toBe(1)
+			->and($_SESSION['dashboard_id'])->toEqual(1)
+			->and(array_column($GLOBALS['__test_messages'], 0))->toBe([$message]);
+	})->with([
+		'dashboard removed'               => ['removepage_2', 'dashboard_removed'],
+		'dashboard added'                 => ['addpage_1', 'dashboard_added'],
+		'Network Command dashboard added' => ['addcommand_1', 'dashboard_added'],
+		'shared dashboard used'           => ['useshared_2_60', 'dashboard_added'],
+	]);
+
+	it('does not report the limit after adding the last allowed dashboard', function () {
+		$GLOBALS['__test_request'] = ['intropage_action' => 'addpage_1', 'dashboard_id' => 2];
+		$GLOBALS['__test_query']   = function ($kind, $sql, $params) {
+			$added = array_filter($GLOBALS['__test_db_calls'], fn ($call) => str_contains($call['sql'], 'INSERT INTO plugin_intropage_dashboard'));
+
+			return $kind === 'cell' ? ($added ? '9' : '8') : [];
+		};
+
+		intropage_actions();
+
+		expect(array_column($GLOBALS['__test_messages'], 0))->toBe(['dashboard_added']);
 	});
 });

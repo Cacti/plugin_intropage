@@ -370,6 +370,16 @@ if (!function_exists('isset_request_var')) {
 		return isset($GLOBALS['__test_request'][$n]);
 	}
 }
+if (!function_exists('get_username')) {
+	function get_username($id = 0) {
+		return 'user' . $id;
+	}
+}
+if (!function_exists('set_request_var')) {
+	function set_request_var($n, $v) {
+		$GLOBALS['__test_request'][$n] = $v;
+	}
+}
 if (!function_exists('set_default_action')) {
 	function set_default_action() {
 	}

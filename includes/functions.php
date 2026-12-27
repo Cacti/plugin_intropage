@@ -959,6 +959,33 @@ function intropage_dashboard_location(string $page): string {
 }
 
 /**
+ * Opens the dashboard an action selected in the session.
+ *
+ * The console hook runs after Cacti has printed part of index.php, too late
+ * for a redirect. It sets no page, and display_information() draws the
+ * dashboard later in the same request.
+ *
+ * @param string|null $page  The Intropage page to redirect to, or null on the console.
+ * @param string      $query Unescaped text to add to the redirect's query string.
+ *
+ * @return void
+ */
+function intropage_open_dashboard(?string $page, string $query = ''): void {
+	if ($page === null) {
+		set_request_var('dashboard_id', (int) $_SESSION['dashboard_id']);
+
+		return;
+	}
+
+	// The redirect ends the request; its URL is tested in a child process.
+	// @codeCoverageIgnoreStart
+	header('Location: ' . intropage_dashboard_location($page) . $query);
+
+	exit;
+	// @codeCoverageIgnoreEnd
+}
+
+/**
  * Handles all per-panel/dashboard user actions encoded in the
  * 'intropage_action' request variable (e.g. 'heightless'/'heightmore'
  * to resize a panel, refresh interval changes, enabling/disabling
@@ -1071,7 +1098,7 @@ function intropage_actions(): void {
 				AND dashboard_id = ?',
 					[$_SESSION['sess_user_id'], $value]);
 
-				// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+				// IntropageHttpTest covers this against a live Cacti.
 				// @codeCoverageIgnoreStart
 				intropage_set_dashboard_layout($value, (int) $_SESSION['sess_user_id'], 'standard');
 				intropage_delete_dashboard_filters((int) $_SESSION['sess_user_id'], (int) $value);
@@ -1085,12 +1112,7 @@ function intropage_actions(): void {
 
 				raise_message('dashboard_removed', __('Dashboard has been removed', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				// The redirect ends the request; the URL is unit-tested via intropage_dashboard_location().
-				// @codeCoverageIgnoreStart
-				header('Location: ' . intropage_dashboard_location($redirectPage));
-
-				exit;
-				// @codeCoverageIgnoreEnd
+				intropage_open_dashboard($redirectPage);
 			}
 
 			break;
@@ -1110,12 +1132,9 @@ function intropage_actions(): void {
 
 				raise_message('dashboard_added', __('Dashboard has been added', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				// The redirect ends the request; the URL is unit-tested via intropage_dashboard_location().
-				// @codeCoverageIgnoreStart
-				header('Location: ' . intropage_dashboard_location($redirectPage));
+				intropage_open_dashboard($redirectPage);
 
-				exit;
-				// @codeCoverageIgnoreEnd
+				break;
 			}
 
 			if (intropage_dashboard_limit_reached((int) $_SESSION['sess_user_id'])) {
@@ -1128,18 +1147,13 @@ function intropage_actions(): void {
 
 			$command_dashboard = intropage_add_command_dashboard();
 
-			// The redirect ends the request; IntropageHttpTest covers it against a live Cacti.
-			// @codeCoverageIgnoreStart
 			if ($command_dashboard > 0) {
 				$_SESSION['dashboard_id'] = $command_dashboard;
 
 				raise_message('dashboard_added', __('Dashboard has been added', 'intropage'), MESSAGE_LEVEL_INFO);
 
-				header('Location: ' . intropage_dashboard_location($redirectPage));
-
-				exit;
+				intropage_open_dashboard($redirectPage);
 			}
-			// @codeCoverageIgnoreEnd
 
 			break;
 		case 'favgraph':
@@ -1340,13 +1354,12 @@ function intropage_actions(): void {
 					VALUES (?, ?, ?)',
 						[$_SESSION['sess_user_id'], $new_dashboard_id, $username . '-' . $dashboard['name']]);
 
-					// The copy ends with a redirect; the copy itself is unit-tested
-					// through intropage_copy_dashboard_panels().
+					// The copy itself is unit-tested through intropage_copy_dashboard_panels().
 					// @codeCoverageIgnoreStart
 					intropage_copy_dashboard_panels($value_ext, $value, $_SESSION['sess_user_id'], $new_dashboard_id);
 					// @codeCoverageIgnoreEnd
 
-					// The redirect below ends the request; IntropageHttpTest covers it against a live Cacti.
+					// IntropageHttpTest covers this against a live Cacti.
 					// @codeCoverageIgnoreStart
 					intropage_set_dashboard_layout((int) $new_dashboard_id, (int) $_SESSION['sess_user_id'], intropage_dashboard_layout($value, (int) $value_ext));
 					intropage_copy_dashboard_filters((int) $value_ext, (int) $value, (int) $_SESSION['sess_user_id'], (int) $new_dashboard_id);
@@ -1354,15 +1367,9 @@ function intropage_actions(): void {
 
 					raise_message('dashboard_added', __('Dashboard has been added, please wait few poller cycle for data', 'intropage'), MESSAGE_LEVEL_INFO);
 
-					// A Location header is a URL, not HTML: an escaped '&amp;' would
-					// drop dashboard_id and land on the previous dashboard.
-					// @codeCoverageIgnoreStart
 					$_SESSION['dashboard_id'] = (int) $new_dashboard_id;
 
-					header('Location: ' . intropage_dashboard_location($redirectPage) . '&dashboard_id=' . (int) $new_dashboard_id);
-
-					exit;
-					// @codeCoverageIgnoreEnd
+					intropage_open_dashboard($redirectPage, '&dashboard_id=' . (int) $new_dashboard_id);
 				} else {
 					raise_message('share_panel_error', __('Error - trying share non-shared dashboard', 'intropage'), MESSAGE_LEVEL_ERROR);
 				}
