@@ -8,13 +8,13 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Cacti \n"
 "Report-Msgid-Bugs-To: developers@cacti.net\n"
-"POT-Creation-Date: 2026-12-15 10:10-0500\n"
+"POT-Creation-Date: 2026-12-29 16:53+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: Cacti Developers <developers@cacti.net>>\n"
-"Language-Team: Cacti Developers <developers@cacti.net>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
@@ -386,6 +386,14 @@ msgstr ""
 
 #: includes/functions.php
 msgid "Reorder panel"
+msgstr ""
+
+#: includes/functions.php
+msgid "Smaller graph"
+msgstr ""
+
+#: includes/functions.php
+msgid "Bigger graph"
 msgstr ""
 
 #: includes/functions.php
