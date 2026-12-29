@@ -1037,13 +1037,25 @@ function intropage_actions(): void {
 		case 'heightless':
 		case 'heightmore':
 			if (get_filter_request_var('panel_id')) {
-				intropage_resize_placement(get_request_var('panel_id'), $_SESSION['sess_user_id'], intropage_request_dashboard_id(), $action == 'heightmore');
+				$panel_id = get_request_var('panel_id');
+				$panel_type = db_fetch_cell_prepared('SELECT panel_id FROM plugin_intropage_panel_data WHERE id = ? AND user_id IN (0, ?)',
+					[$panel_id, $_SESSION['sess_user_id']]);
+
+				if ($panel_type === 'favourite_graph') {
+					intropage_resize_placement_width($panel_id, $_SESSION['sess_user_id'], intropage_request_dashboard_id(), $action == 'heightmore' ? 'half' : 'quarter');
+				} else {
+					intropage_resize_placement($panel_id, $_SESSION['sess_user_id'], intropage_request_dashboard_id(), $action == 'heightmore');
+				}
 			}
 
 			break;
 		case 'width':
 			if (get_filter_request_var('panel_id')) {
-				intropage_resize_placement_width(get_request_var('panel_id'), $_SESSION['sess_user_id'], intropage_request_dashboard_id(), (string) $value);
+				$panel_id = get_request_var('panel_id');
+				$panel_type = db_fetch_cell_prepared('SELECT panel_id FROM plugin_intropage_panel_data WHERE id = ? AND user_id IN (0, ?)',
+					[$panel_id, $_SESSION['sess_user_id']]);
+				$width = $panel_type === 'favourite_graph' && $value === 'full' ? 'half' : (string) $value;
+				intropage_resize_placement_width($panel_id, $_SESSION['sess_user_id'], intropage_request_dashboard_id(), $width);
 			}
 
 			break;
@@ -1737,10 +1749,11 @@ function intropage_panel_reload_button($panel_id): string {
  * @param string     $filtered     Description of the dashboard filters the
  *                                 panel is rendered with; when set, a
  *                                 filtered indicator carries it as tooltip.
+ * @param string     $width        The panel's width on this dashboard.
  *
  * @return string The <header> markup for the card.
  */
-function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, string $filtered = ''): string {
+function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, string $filtered = '', string $width = 'quarter-panel'): string {
 	$h  = '<header class="ccCardHeader color_' . $alarm . '">';
 	$h .= '<button type="button" class="ccDrag" aria-label="' . __esc('Reorder panel', 'intropage') . '" title="' . __esc('Drag to reorder', 'intropage') . '"><i class="fa fa-bars"></i></button>';
 	$h .= '<h2 class="ccTitle">' . $name . '</h2>';
@@ -1749,15 +1762,27 @@ function intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $h
 		$h .= '<span class="intropage_filtered" title="' . html_escape($filtered) . '" aria-label="' . html_escape($filtered) . '"><i class="fa fa-filter"></i></span>';
 	}
 
+	$is_fav = db_fetch_cell_prepared("SELECT EXISTS(SELECT 1 FROM plugin_intropage_panel_data
+		WHERE id = ? AND panel_id='favourite_graph')",
+		[$panel_id]);
+
 	$h .= '<span class="ccTools">';
 
 	if (!$height_fixed) {
-		if ($height == 'double' || $height == 'triple') {
-			$h .= sprintf('<button type="button" id="heightless_id_%s" data-panel="panel_%s" class="ccTool heightless" data-tool="shrink" title="%s"><i class="fa fa-arrow-up"></i></button>', $panel_id, $panel_id, __esc('Fewer rows', 'intropage'));
-		}
+		if ($is_fav) {
+			if ($width == 'half-panel') {
+				$h .= sprintf('<button type="button" id="heightless_id_%s" data-panel="panel_%s" class="ccTool heightless" data-tool="shrink" title="%s"><i class="fas fa-compress-arrows-alt"></i></button>', $panel_id, $panel_id, __esc('Smaller graph', 'intropage'));
+			} else {
+				$h .= sprintf('<button type="button" id="heightmore_id_%s" data-panel="panel_%s" class="ccTool heightmore" data-tool="grow" title="%s"><i class="fas fa-expand-arrows-alt"></i></button>', $panel_id, $panel_id, __esc('Bigger graph', 'intropage'));
+			}
+		} else {
+			if ($height == 'double' || $height == 'triple') {
+				$h .= sprintf('<button type="button" id="heightless_id_%s" data-panel="panel_%s" class="ccTool heightless" data-tool="shrink" title="%s"><i class="fa fa-arrow-up"></i></button>', $panel_id, $panel_id, __esc('Fewer rows', 'intropage'));
+			}
 
-		if ($height == 'normal' || $height == 'double') {
-			$h .= sprintf('<button type="button" id="heightmore_id_%s" data-panel="panel_%s" class="ccTool heightmore" data-tool="grow" title="%s"><i class="fa fa-arrow-down"></i></button>', $panel_id, $panel_id, __esc('More rows', 'intropage'));
+			if ($height == 'normal' || $height == 'double') {
+				$h .= sprintf('<button type="button" id="heightmore_id_%s" data-panel="panel_%s" class="ccTool heightmore" data-tool="grow" title="%s"><i class="fa fa-arrow-down"></i></button>', $panel_id, $panel_id, __esc('More rows', 'intropage'));
+			}
 		}
 	}
 
@@ -1851,8 +1876,12 @@ function intropage_reload_panel(): void {
 		}
 
 		if ($panel['fav_graph_id'] > 0) {
-			$data                                       = intropage_favourite_graph($panel['fav_graph_id'], $panel['fav_graph_timespan']);
-			$panels[$panel['panel_id']]['height_fixed'] = true;
+			$width                                      = intropage_placement_width($panel_id, $_SESSION['sess_user_id'], $dashboard_id, 'quarter-panel');
+			if ($width == 'full-panel') {
+				$width = 'half-panel';
+			}
+			$data                                       = intropage_favourite_graph($panel['fav_graph_id'], $panel['fav_graph_timespan'], $width);
+			$panels[$panel['panel_id']]['height_fixed'] = false;
 		} elseif (isset($spanel) && cacti_sizeof($spanel) > 0) {
 			$function = $spanel['update_func'];
 			// This endpoint exits; the lookup is unit-tested via intropage_panel_row_source().
@@ -1888,11 +1917,11 @@ function intropage_reload_panel(): void {
 		// @codeCoverageIgnoreStart
 		$drop_url     = "$redirectPage?intropage_action=droppanel&panel_id=$panel_id&dashboard_id=" . $_SESSION['dashboard_id'];
 		$force        = isset($panels[$panel['panel_id']]['force']) && $panels[$panel['panel_id']]['force'] === true;
-		$has_details  = !empty($spanel['details_func']);
+		$has_details  = $panel['fav_graph_id'] > 0 || !empty($spanel['details_func']);
 		$height_fixed = !empty($panels[$panel['panel_id']]['height_fixed']);
 		$filtered     = (string) ($data['filtered'] ?? '');
 
-		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, $filtered);
+		print intropage_panel_header($panel_id, $name, $alarm, $height, $drop_url, $has_details, $force, $height_fixed, $filtered, $width ?? 'quarter-panel');
 
 		print "<div class='panel_data ccCardBody'>";
 		// @codeCoverageIgnoreEnd
@@ -1976,6 +2005,30 @@ function intropage_detail_panel(): void {
 
 	if (!intropage_panel_visible($panel_name)) {
 		print __('Panel Not Found', 'intropage');
+
+		return;
+	}
+
+	if ($panel_name === 'favourite_graph') {
+		$graph = db_fetch_row_prepared('SELECT fav_graph_id, fav_graph_timespan
+			FROM plugin_intropage_panel_data
+			WHERE id = ?
+			AND user_id = ?
+			AND panel_id = ?',
+			[$panel_id, $_SESSION['sess_user_id'], 'favourite_graph']);
+
+		if (!is_array($graph) || (int) ($graph['fav_graph_id'] ?? 0) <= 0) {
+			print __('Panel Not Found', 'intropage');
+
+			return;
+		}
+
+		session_write_close();
+
+		$data = intropage_favourite_graph((int) $graph['fav_graph_id'], (int) $graph['fav_graph_timespan'], 'half-panel', true);
+
+		print intropage_detail_title($data);
+		print $data['data'];
 
 		return;
 	}
@@ -2121,13 +2174,13 @@ function get_panel($panel_id, int $user_id = 0): array {
 	if (!is_array($definition) || !cacti_sizeof($definition)) {
 		$definition =  [];
 
-		$definition['name']	     = '';
-		$definition['refresh']	  = 300;
-		$definition['trefresh']	 = false;
-		$definition['level']	    = $_SESSION['sess_user_id'];
-		$definition['priority']	 = 99;
-		$definition['alarm']	    = 'grey';
-		$definition['height']	   = 'normal';
+		$definition['name']     = '';
+		$definition['refresh']  = 300;
+		$definition['trefresh'] = false;
+		$definition['level']    = $_SESSION['sess_user_id'];
+		$definition['priority'] = 99;
+		$definition['alarm']    = 'grey';
+		$definition['height']   = 'normal';
 	}
 
 	// Prefix the title with its source ("Core -" / "Plugin -") so every place
@@ -2692,6 +2745,8 @@ function update_registered_panels(array $panels): void {
  *                                graph to render.
  * @param int $fav_graph_timespan A graph_timeshifts key selecting the
  *                                graph's display timespan.
+ * @param string $width          The graph panel's width on this dashboard.
+ * @param bool $show_legend      Whether to include the legend in the graph.
  *
  * @return array|null The rendered panel result ('name', 'alarm',
  *                    'data'), a placeholder without the graph title
@@ -2704,7 +2759,7 @@ function update_registered_panels(array $panels): void {
  * @global array $graph_timeshifts Map of timespan key => display label,
  *                                 used to build the graph's title.
  */
-function intropage_favourite_graph(int $fav_graph_id, int $fav_graph_timespan) {
+function intropage_favourite_graph(int $fav_graph_id, int $fav_graph_timespan, string $width = 'quarter-panel', bool $show_legend = false) {
 	global $config, $graph_timeshifts;
 
 	$lines = intropage_get_lines($_SESSION['sess_user_id']);
@@ -2751,11 +2806,12 @@ function intropage_favourite_graph(int $fav_graph_id, int $fav_graph_timespan) {
 			'graph_image.php' .
 			'?local_graph_id=' . $fav_graph_id .
 			'&graph_height=' . $graph_height .
-			'&graph_width=300' .
+			'&graph_width=' . ($width == 'half-panel' ? 600 : 300) .
 			'&disable_cache=true' .
 			'&graph_start=' . $timespan['begin_now'] .
 			'&graph_end=' . $timespan['end_now'] .
-			'&graph_nolegend=true" /></td></tr></table>';
+			($show_legend ? '' : '&graph_nolegend=true') .
+			'" /></td></tr></table>';
 
 		return $result;
 	}
@@ -3242,11 +3298,18 @@ function intropage_create_panel(int $panel_id, int $dashboard_id): void {
 
 	// the width the user gave the panel on this dashboard by its edge
 	$width = intropage_placement_width($panel_id, $_SESSION['sess_user_id'], $dashboard_id, (string) $width);
+	if ($panel_type == 'favourite_graph' && $width == 'full-panel') {
+		$width = 'half-panel';
+	}
 
 	$class = intropage_panel_grid_class($width, $height);
 
 	$filter = intropage_panel_filter_state((string) $panel_type, (int) ($_SESSION['sess_user_id'] ?? 0), $dashboard_id);
 	$attrs  = cacti_sizeof($filter['names']) ? ' data-filters="' . html_escape(implode(',', $filter['names'])) . '"' : '';
+
+	if ($panel_type == 'favourite_graph') {
+		$attrs .= ' data-favourite-graph="1"';
+	}
 
 	print '<li id="panel_' . $panel_id . '" class="' . $class . ' grid_item"' . $attrs . '>';
 	print '<div class="panel_wrapper">';

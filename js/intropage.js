@@ -1066,6 +1066,22 @@ function intropage_resize_card(card, dir) {
 		return null;
 	}
 
+	if ($card.attr('data-favourite-graph') === '1') {
+		var next = dir === 'grow' && parts[2] === '1' ? '2' :
+			(dir === 'shrink' && parts[2] === '2' ? '1' : null);
+
+		if (next === null) {
+			return null;
+		}
+
+		var oldClass = 'panel_' + parts[1] + '_' + parts[2];
+		var newClass = 'panel_' + parts[1] + '_' + next;
+		$card.removeClass(oldClass).addClass(newClass);
+		resizeGraphsPanel();
+
+		return { from: oldClass, to: newClass };
+	}
+
 	var height = Number.parseInt(parts[1], 10);
 	var width  = parts[2];
 	var max    = Number.parseInt($card.attr('data-height-max') || '3', 10);
@@ -1120,7 +1136,9 @@ function intropage_card_resize(id, dir, card) {
 		var $card = $(card);
 		if ($card.hasClass(change.to)) {
 			$card.removeClass(change.to).addClass(change.from);
-			$card.attr('data-height', change.from.split('_')[1]);
+			if ($card.attr('data-favourite-graph') !== '1') {
+				$card.attr('data-height', change.from.split('_')[1]);
+			}
 			resizeGraphsPanel();
 			resizeCharts();
 		}
@@ -1148,6 +1166,13 @@ function intropage_open_details(panel_id) {
 		$('#overlay_detail').html(data);
 
 		var width = $('#overlay_detail').textWidth() + 150;
+		var graph = $('#overlay_detail img.intrograph');
+
+		if (graph.length) {
+			width = Math.max(width, 800);
+			graph.css({ 'max-width': '100%', height: 'auto' });
+		}
+
 		var windowWidth = $(window).width();
 
 		if (width > 1200) {
@@ -1383,7 +1408,7 @@ function intropage_init_edge_resize() {
 
 		card.addClass('intropage_resizable');
 
-		$.each(['e', 's', 'se'], function(index, axis) {
+		$.each(card.attr('data-favourite-graph') === '1' ? ['e'] : ['e', 's', 'se'], function(index, axis) {
 			$('<span class="intropage_resize_edge" aria-hidden="true"></span>')
 				.addClass('intropage_resize_' + axis)
 				.attr('data-axis', axis)
@@ -1433,6 +1458,7 @@ function intropage_start_edge_resize(handle, event) {
 	var tracks  = style.gridTemplateColumns.split(' ').filter(function(track) { return track !== ''; });
 	var rect    = $card[0].getBoundingClientRect();
 	var axis    = $(handle).attr('data-axis');
+	var favourite = $card.attr('data-favourite-graph') === '1';
 	var from    = { rows: Number.parseInt(parts[1], 10), span: parts[2] };
 	var metrics = {
 		left: rect.left,
@@ -1446,7 +1472,7 @@ function intropage_start_edge_resize(handle, event) {
 
 	// Below three columns (narrow screens) every width spans the whole row.
 	var sizeWidth  = axis !== 's' && metrics.columns >= 3;
-	var sizeHeight = axis !== 'e' && $card.find('[data-tool="grow"], [data-tool="shrink"]').length > 0;
+	var sizeHeight = !favourite && axis !== 'e' && $card.find('[data-tool="grow"], [data-tool="shrink"]').length > 0;
 
 	if (!sizeWidth && !sizeHeight) {
 		return;
@@ -1459,7 +1485,7 @@ function intropage_start_edge_resize(handle, event) {
 	function move(e) {
 		var snap = intropage_snap_size(metrics, e.clientX, e.clientY);
 
-		size.width = sizeWidth ? snap.width : null;
+		size.width = sizeWidth ? (favourite && snap.width === 'full' ? 'half' : snap.width) : null;
 		size.rows  = sizeHeight ? snap.rows : from.rows;
 
 		intropage_set_span($card, size.rows, size.width ? intropage_width_spans[size.width] : from.span);
