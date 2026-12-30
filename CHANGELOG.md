@@ -8,6 +8,7 @@
 * issue#569: Keep the dashboard, date and upgrade tests independent of Pest execution order
 * issue#575: Show each panel of a dashboard once and in the user's own order when another user has the same system panel on the dashboard with the same number
 * issue#575: Remove a favourite graph with the Remove from Dashboard link instead of adding it again at once
+* issue#575: Encode the search text and source of the Panel Library filter, so a text with & or # is searched for as typed
 
 --- 5.1 ---
 

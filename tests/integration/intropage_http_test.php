@@ -469,7 +469,7 @@ beforeAll(function () {
 	intropage_e2e_make_user('e2e_other', [$viewer]);
 	intropage_e2e_make_user('e2e_console', [$viewer, INTROPAGE_E2E_REALM_CONSOLE], 1);
 	intropage_e2e_make_user('e2e_noplugin', [INTROPAGE_E2E_REALM_CONSOLE], 1);
-	intropage_e2e_make_user('e2e_admin', [$viewer, INTROPAGE_E2E_REALM_USER_ADMIN]);
+	intropage_e2e_make_user('e2e_admin', [$viewer, INTROPAGE_E2E_REALM_USER_ADMIN, intropage_e2e_realm('intropage_panels.php')]);
 });
 
 afterAll(function () {
@@ -1761,5 +1761,18 @@ describe('network command', function () {
 
 		expect($body)->toContain('Breached thresholds; critical ones have triggered')
 			->and($body)->not->toContain('Thold is not available');
+	});
+});
+
+describe('panel library', function () {
+	it('finds a panel by a search text with URL characters and encodes that text in its own link', function () {
+		$client = intropage_e2e_client('e2e_admin');
+		$path   = '/plugins/intropage/intropage_panels.php';
+
+		$body = $client->get('header=false&filter=' . rawurlencode('NTP/DNS & more'), $path)['body'];
+
+		expect($body)->toContain("id='filter' size='25' value='NTP/DNS &amp; more'")
+			->and($body)->toContain("encodeURIComponent($('#filter').val())")
+			->and($body)->toContain("encodeURIComponent($('#plugin').val())");
 	});
 });

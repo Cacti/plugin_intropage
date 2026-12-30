@@ -375,8 +375,8 @@ function intropage_panels_filter(): void {
 			<script type='text/javascript' <?php print plugin_intropage_csp_nonce(); ?>>
 			function applyFilter() {
 				strURL  = 'intropage_panels.php?header=false';
-				strURL += '&filter='+$('#filter').val();
-				strURL += '&plugin='+$('#plugin').val();
+				strURL += '&filter='+encodeURIComponent($('#filter').val());
+				strURL += '&plugin='+encodeURIComponent($('#plugin').val());
 				strURL += '&rows='+$('#rows').val();
 				loadPageNoHeader(strURL);
 			}
