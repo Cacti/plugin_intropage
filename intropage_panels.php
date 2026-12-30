@@ -72,6 +72,13 @@ function intropage_panels_form_actions(): void {
 		exit;
 	}
 
+	// Only a POST request carries Cacti's CSRF token.
+	if (!intropage_is_post_request()) {
+		header('Location: intropage_panels.php?header=false');
+
+		exit;
+	}
+
 	if (isset_request_var('selected_items')) {
 		$selected_items = json_decode(get_nfilter_request_var('selected_items'), true);
 

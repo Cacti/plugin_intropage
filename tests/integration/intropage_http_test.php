@@ -1775,4 +1775,22 @@ describe('panel library', function () {
 			->and($body)->toContain("encodeURIComponent($('#filter').val())")
 			->and($body)->toContain("encodeURIComponent($('#plugin').val())");
 	});
+
+	it('disables a panel for everybody by POST only', function () {
+		$client = intropage_e2e_client('e2e_admin');
+		$path   = '/plugins/intropage/intropage_panels.php';
+		$query  = ['header' => 'false', 'action' => 'actions', 'drp_action' => '2', 'selected_items' => json_encode(['ntp_dns'])];
+		$state  = fn () => (int) intropage_e2e_cell("SELECT enabled FROM plugin_intropage_panel_registration WHERE panel_id = 'ntp_dns'");
+		$before = $state();
+
+		try {
+			$client->get(http_build_query($query), $path);
+			expect($before)->toBe(1)->and($state())->toBe(1);
+
+			$client->post($path, $query);
+			expect($state())->toBe(0);
+		} finally {
+			intropage_e2e_exec("UPDATE plugin_intropage_panel_registration SET enabled = ? WHERE panel_id = 'ntp_dns'", [$before]);
+		}
+	});
 });
