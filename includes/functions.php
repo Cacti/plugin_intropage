@@ -1165,6 +1165,13 @@ function intropage_actions(): void {
 					break;
 				}
 
+				if ($_SESSION['sess_current_timespan'] == 0) {
+					raise_message('custom_error', __('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'), MESSAGE_LEVEL_WARN);
+					$span = 1;
+				} else {
+					$span = $_SESSION['sess_current_timespan'];
+				}
+
 				// already fav?
 
 				$exists = db_fetch_cell_prepared('SELECT COUNT(*)
@@ -1172,7 +1179,7 @@ function intropage_actions(): void {
 				WHERE user_id = ?
 				AND fav_graph_id = ?
 				AND fav_graph_timespan = ?',
-					[$_SESSION['sess_user_id'], get_request_var('graph_id'), $_SESSION['sess_current_timespan']]);
+					[$_SESSION['sess_user_id'], get_request_var('graph_id'), $span]);
 
 				if ($exists) {
 					// Remove the placements first, so none is left pointing at a deleted row
@@ -1183,20 +1190,18 @@ function intropage_actions(): void {
 					WHERE pd.user_id = ?
 					AND pd.fav_graph_id = ?
 					AND pd.fav_graph_timespan = ?',
-						[$_SESSION['sess_user_id'], get_request_var('graph_id'), $_SESSION['sess_current_timespan']]);
+						[$_SESSION['sess_user_id'], get_request_var('graph_id'), $span]);
 
 					db_execute_prepared('DELETE FROM plugin_intropage_panel_data
 					WHERE user_id = ?
 					AND fav_graph_id = ?
 					AND fav_graph_timespan = ?',
-						[$_SESSION['sess_user_id'], get_request_var('graph_id'), $_SESSION['sess_current_timespan']]);
-				}
+						[$_SESSION['sess_user_id'], get_request_var('graph_id'), $span]);
 
-				if ($_SESSION['sess_current_timespan'] == 0) {
-					raise_message('custom_error', __('Cannot add zoomed or custom timespaned graph, changing timespan to Last half hour', 'intropage'), MESSAGE_LEVEL_WARN);
-					$span = 1;
-				} else {
-					$span = $_SESSION['sess_current_timespan'];
+					// The link of a stored favourite reads "Remove from Dashboard"
+					if ($_SESSION['sess_current_timespan'] != 0) {
+						break;
+					}
 				}
 
 				$prio = db_fetch_cell_prepared('SELECT COALESCE(MAX(priority), 0) + 1

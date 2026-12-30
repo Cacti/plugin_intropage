@@ -7,6 +7,7 @@
 * issue#568: Average only numeric dataset values and leave the average unset when there are no measurements
 * issue#569: Keep the dashboard, date and upgrade tests independent of Pest execution order
 * issue#575: Show each panel of a dashboard once and in the user's own order when another user has the same system panel on the dashboard with the same number
+* issue#575: Remove a favourite graph with the Remove from Dashboard link instead of adding it again at once
 
 --- 5.1 ---
 
