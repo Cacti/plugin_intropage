@@ -6,6 +6,7 @@
 * issue#572: Show the selected dashboard after one is added, removed or copied on the console page instead of stopping with a TypeError
 * issue#568: Average only numeric dataset values and leave the average unset when there are no measurements
 * issue#569: Keep the dashboard, date and upgrade tests independent of Pest execution order
+* feature428: Add the ability to resize favourite graph and add a details window 
 
 --- 5.1 ---
 
