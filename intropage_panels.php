@@ -72,6 +72,13 @@ function intropage_panels_form_actions(): void {
 		exit;
 	}
 
+	// Only a POST request carries Cacti's CSRF token.
+	if (!intropage_is_post_request()) {
+		header('Location: intropage_panels.php?header=false');
+
+		exit;
+	}
+
 	if (isset_request_var('selected_items')) {
 		$selected_items = json_decode(get_nfilter_request_var('selected_items'), true);
 
@@ -375,8 +382,8 @@ function intropage_panels_filter(): void {
 			<script type='text/javascript' <?php print plugin_intropage_csp_nonce(); ?>>
 			function applyFilter() {
 				strURL  = 'intropage_panels.php?header=false';
-				strURL += '&filter='+$('#filter').val();
-				strURL += '&plugin='+$('#plugin').val();
+				strURL += '&filter='+encodeURIComponent($('#filter').val());
+				strURL += '&plugin='+encodeURIComponent($('#plugin').val());
 				strURL += '&rows='+$('#rows').val();
 				loadPageNoHeader(strURL);
 			}

@@ -469,7 +469,7 @@ beforeAll(function () {
 	intropage_e2e_make_user('e2e_other', [$viewer]);
 	intropage_e2e_make_user('e2e_console', [$viewer, INTROPAGE_E2E_REALM_CONSOLE], 1);
 	intropage_e2e_make_user('e2e_noplugin', [INTROPAGE_E2E_REALM_CONSOLE], 1);
-	intropage_e2e_make_user('e2e_admin', [$viewer, INTROPAGE_E2E_REALM_USER_ADMIN]);
+	intropage_e2e_make_user('e2e_admin', [$viewer, INTROPAGE_E2E_REALM_USER_ADMIN, intropage_e2e_realm('intropage_panels.php')]);
 });
 
 afterAll(function () {
@@ -962,6 +962,32 @@ describe('dashboards', function () {
 
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_dashboard WHERE user_id = ?', [$user]))->toBe(2);
 		expect((int) intropage_e2e_cell('SELECT COUNT(*) FROM plugin_intropage_panel_data WHERE user_id = ?', [$user]))->toBe(1);
+	});
+
+	it('shows a system panel once and in its own order when another user has it on the same dashboard number', function () {
+		$first  = intropage_e2e_panel_row('poller_info', 0);
+		$second = intropage_e2e_panel_row('info', 0);
+
+		if ($first === 0 || $second === 0) {
+			$this->markTestSkipped('The system panels are not registered on this installation.');
+		}
+
+		foreach (['e2e_viewer' => [90, 80], 'e2e_other' => [10, 95]] as $user => $priorities) {
+			intropage_e2e_set_permissions($user, ['poller_info', 'info']);
+
+			foreach ([$first, $second] as $key => $row) {
+				intropage_e2e_exec(
+					'INSERT INTO plugin_intropage_panel_dashboard (panel_id, user_id, dashboard_id, priority) VALUES (?, ?, 1, ?)',
+					[$row, intropage_e2e_user_id($user), $priorities[$key]]
+				);
+			}
+		}
+
+		foreach (['e2e_viewer' => [$first, $second], 'e2e_other' => [$second, $first]] as $user => $order) {
+			preg_match_all('/<li[^>]*id=["\']panel_(\d+)["\']/', intropage_e2e_client($user)->get('dashboard_id=1&header=false')['body'], $found);
+
+			expect(array_map('intval', $found[1]))->toBe($order);
+		}
 	});
 
 	it('draws a dashboard in its own layout and forgets the layout with the dashboard', function () {
@@ -1735,5 +1761,36 @@ describe('network command', function () {
 
 		expect($body)->toContain('Breached thresholds; critical ones have triggered')
 			->and($body)->not->toContain('Thold is not available');
+	});
+});
+
+describe('panel library', function () {
+	it('finds a panel by a search text with URL characters and encodes that text in its own link', function () {
+		$client = intropage_e2e_client('e2e_admin');
+		$path   = '/plugins/intropage/intropage_panels.php';
+
+		$body = $client->get('header=false&filter=' . rawurlencode('NTP/DNS & more'), $path)['body'];
+
+		expect($body)->toContain("id='filter' size='25' value='NTP/DNS &amp; more'")
+			->and($body)->toContain("encodeURIComponent($('#filter').val())")
+			->and($body)->toContain("encodeURIComponent($('#plugin').val())");
+	});
+
+	it('disables a panel for everybody by POST only', function () {
+		$client = intropage_e2e_client('e2e_admin');
+		$path   = '/plugins/intropage/intropage_panels.php';
+		$query  = ['header' => 'false', 'action' => 'actions', 'drp_action' => '2', 'selected_items' => json_encode(['ntp_dns'])];
+		$state  = fn () => (int) intropage_e2e_cell("SELECT enabled FROM plugin_intropage_panel_registration WHERE panel_id = 'ntp_dns'");
+		$before = $state();
+
+		try {
+			$client->get(http_build_query($query), $path);
+			expect($before)->toBe(1)->and($state())->toBe(1);
+
+			$client->post($path, $query);
+			expect($state())->toBe(0);
+		} finally {
+			intropage_e2e_exec("UPDATE plugin_intropage_panel_registration SET enabled = ? WHERE panel_id = 'ntp_dns'", [$before]);
+		}
 	});
 });

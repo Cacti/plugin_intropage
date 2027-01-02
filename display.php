@@ -149,6 +149,7 @@ function display_information(): bool {
 		INNER JOIN plugin_intropage_panel_dashboard AS pda
 		ON pd.id = pda.panel_id
 		WHERE pd.user_id in (0, ?)
+		AND pda.user_id = ?
 		AND pda.dashboard_id = ?
 		AND pd.panel_id != 'favourite_graph'
 		UNION
@@ -157,13 +158,16 @@ function display_information(): bool {
 		INNER JOIN plugin_intropage_panel_dashboard AS t4
 		ON t3.id = t4.panel_id
 		WHERE t3.user_id = ?
+		AND t4.user_id = ?
 		AND t4.dashboard_id = ?
 		AND t3.panel_id = 'favourite_graph'
 		AND t3.fav_graph_id IS NOT NULL
 		$sql_order",
 		[
 			$_SESSION['sess_user_id'],
+			$_SESSION['sess_user_id'],
 			$dashboard_id,
+			$_SESSION['sess_user_id'],
 			$_SESSION['sess_user_id'],
 			$dashboard_id
 		]

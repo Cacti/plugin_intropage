@@ -6,6 +6,10 @@
 * issue#572: Show the selected dashboard after one is added, removed or copied on the console page instead of stopping with a TypeError
 * issue#568: Average only numeric dataset values and leave the average unset when there are no measurements
 * issue#569: Keep the dashboard, date and upgrade tests independent of Pest execution order
+* issue#575: Show each panel of a dashboard once and in the user's own order when another user has the same system panel on the dashboard with the same number
+* issue#575: Remove a favourite graph with the Remove from Dashboard link instead of adding it again at once
+* issue#575: Encode the search text and source of the Panel Library filter, so a text with & or # is searched for as typed
+* issue#575: Enable and disable panels in the Panel Library by a submitted form only, not by opening a link
 
 --- 5.1 ---
 

@@ -197,6 +197,10 @@ describe('the session dashboard', function () {
 				return '2';
 			}
 
+			if (strpos($sql, 'SELECT COUNT(*)') !== false && strpos($sql, 'fav_graph_id = ?') !== false) {
+				return '0';
+			}
+
 			return $kind === 'cell' ? '1' : [];
 		};
 
@@ -208,9 +212,35 @@ describe('the session dashboard', function () {
 
 		expect($placement)->toHaveCount(1)
 			->and($placement[0]['params'][2])->toBe(2);
+	});
 
-		// The replaced favourite's placements go with its row
-		expect(intropage_actions_writes('DELETE pda'))->toHaveCount(1);
+	it('removes a graph that is already a favourite and does not add it again', function () {
+		$_SESSION['sess_current_timespan'] = 5;
+		$_SESSION['dashboard_id']          = 2;
+		$GLOBALS['__test_query']           = fn ($kind, $sql, $params) => $kind === 'cell' ? '1' : [];
+
+		$GLOBALS['__test_request'] = ['intropage_action' => 'favgraph', 'graph_id' => '12'];
+
+		intropage_actions();
+
+		// The favourite's placements go with its row
+		expect(intropage_actions_writes('DELETE pda'))->toHaveCount(1)
+			->and(intropage_actions_writes('DELETE FROM plugin_intropage_panel_data')[0]['params'])->toBe([51, '12', 5])
+			->and(intropage_actions_writes('INSERT INTO plugin_intropage_panel_data'))->toBe([])
+			->and(intropage_actions_writes('INSERT INTO plugin_intropage_panel_dashboard'))->toBe([]);
+	});
+
+	it('replaces the last half hour favourite when a custom timespan is added again', function () {
+		$_SESSION['sess_current_timespan'] = 0;
+		$_SESSION['dashboard_id']          = 2;
+		$GLOBALS['__test_query']           = fn ($kind, $sql, $params) => $kind === 'cell' ? '1' : [];
+
+		$GLOBALS['__test_request'] = ['intropage_action' => 'favgraph', 'graph_id' => '12'];
+
+		intropage_actions();
+
+		expect(intropage_actions_writes('DELETE FROM plugin_intropage_panel_data')[0]['params'])->toBe([51, '12', 1])
+			->and(intropage_actions_writes('INSERT INTO plugin_intropage_panel_data'))->toHaveCount(1);
 	});
 
 	it('warns that a zoomed or custom timespan is replaced and still adds the graph', function () {
